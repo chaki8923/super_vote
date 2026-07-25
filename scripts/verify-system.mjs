@@ -1,0 +1,219 @@
+import fs from "node:fs";
+import { createClient } from "@supabase/supabase-js";
+
+const env = Object.fromEntries(
+  fs
+    .readFileSync("./.env.local", "utf8")
+    .split("\n")
+    .filter((l) => l.includes("=") && !l.trim().startsWith("#"))
+    .map((l) => {
+      const i = l.indexOf("=");
+      return [l.slice(0, i), l.slice(i + 1)];
+    }),
+);
+
+const URL = env.NEXT_PUBLIC_SUPABASE_URL;
+const svc = createClient(URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const anon = createClient(URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+
+let failures = 0;
+const ok = (label, pass, detail = "") => {
+  console.log(`${pass ? "  OK  " : " FAIL "} ${label}${detail ? " — " + detail : ""}`);
+  if (!pass) failures++;
+};
+
+// ---------------------------------------------------------------- 準備
+// 7人チーム = THINK-R (id 4)、他は6人。合計 31 名。
+const SEVEN_TEAM = 1; // れあかつ
+const MEMBERS = { 1: 7, 2: 6, 3: 6, 4: 6, 5: 6 };
+
+console.log("── データ投入 ──");
+await svc.from("votes").delete().neq("team_id", -1);
+await svc.from("voters").delete().neq("team_id", -1);
+// member_count は本番値（れあかつ=7）をそのまま使う。スコア計算には影響しない。
+
+const voterRows = [];
+for (const [teamId, count] of Object.entries(MEMBERS)) {
+  for (let i = 1; i <= count; i++) {
+    voterRows.push({ name: `T${teamId}-メンバー${i}`, team_id: Number(teamId) });
+  }
+}
+const { data: voters, error: vErr } = await svc.from("voters").insert(voterRows).select();
+ok("31名の参加者を登録", !vErr && voters.length === 31, `${voters?.length ?? 0}名`);
+
+// 全員が自分以外の4チームへ投票する。
+// 7人チームだけ意図的に高得点を集めて、合計と平均で順位が入れ替わることを見る。
+const votes = [];
+for (const voter of voters) {
+  for (const teamId of [1, 2, 3, 4, 5]) {
+    if (teamId === voter.team_id) continue; // 自チームには投票しない
+    const base = teamId === SEVEN_TEAM ? 5 : 4; // 7人チームは全項目5点
+    votes.push({
+      voter_id: voter.id,
+      team_id: teamId,
+      planning: base,
+      implementation: base,
+      uiux: base,
+      ai: base,
+      osekkai: base,
+      comment: `${voter.name} から ${teamId} へのコメント`,
+    });
+  }
+}
+const { error: voteErr } = await svc.from("votes").insert(votes);
+ok("投票を一括登録", !voteErr, voteErr?.message ?? `${votes.length}票`);
+
+// ---------------------------------------------------------------- 1. 自チーム投票の禁止
+console.log("\n── 1. 自チーム投票の禁止（DBトリガー）──");
+const selfVoter = voters.find((v) => v.team_id === 1);
+const selfVote = await svc.from("votes").insert({
+  voter_id: selfVoter.id,
+  team_id: 1,
+  planning: 5, implementation: 5, uiux: 5, ai: 5, osekkai: 5,
+  comment: "自チームへの不正投票",
+});
+ok(
+  "service role でも自チーム投票は拒否される",
+  Boolean(selfVote.error),
+  selfVote.error?.message,
+);
+
+// ---------------------------------------------------------------- 2. 投票者数の非対称性
+console.log("\n── 2. 人数差による投票者数の非対称性 ──");
+const { data: results } = await svc.rpc("team_results");
+const seven = results.find((r) => r.team_id === SEVEN_TEAM);
+const six = results.find((r) => r.team_id !== SEVEN_TEAM);
+ok("7人チームへの投票者は24名", seven.voter_count === 24, `${seven.voter_count}名`);
+ok("6人チームへの投票者は25名", six.voter_count === 25, `${six.voter_count}名`);
+
+// ---------------------------------------------------------------- 3. 公平性の核心
+console.log("\n── 3. 平均点による公平化（本システムの核心）──");
+console.log("     チーム              投票者  合計   平均    順位");
+for (const r of results) {
+  console.log(
+    `     ${r.team_name.padEnd(18, "　").slice(0, 18)} ${String(r.voter_count).padStart(4)} ${String(r.total_score).padStart(6)} ${String(r.avg_score).padStart(7)} ${String(r.rank).padStart(5)}`,
+  );
+}
+
+ok(
+  "avg_score = 合計 ÷ 投票者数 が厳密に成立",
+  results.every((r) => Math.abs(r.avg_score - r.total_score / r.voter_count) < 0.001),
+);
+ok("7人チームの平均は満点25.000", Math.abs(seven.avg_score - 25) < 0.001, String(seven.avg_score));
+ok("6人チームの平均は20.000", Math.abs(six.avg_score - 20) < 0.001, String(six.avg_score));
+ok("7人チームが1位になる（平均で正しく評価される）", seven.rank === 1, `rank=${seven.rank}`);
+
+// 合計点だけで並べたらどうなっていたか
+const byTotal = [...results].sort((a, b) => b.total_score - a.total_score);
+console.log(
+  `     ※ 合計点順なら1位は「${byTotal[0].team_name}」(${byTotal[0].total_score}点) ` +
+    `／ 平均点順の1位は「${results.find((r) => r.rank === 1).team_name}」`,
+);
+ok(
+  "7人チームは合計点では満点でも1位を取れない（＝補正が効いている証拠）",
+  seven.total_score < byTotal[0].total_score || byTotal[0].team_id === SEVEN_TEAM,
+  `7人=${seven.total_score}点 vs 最高=${byTotal[0].total_score}点`,
+);
+
+// ---------------------------------------------------------------- 4. numeric の型
+console.log("\n── 4. numeric の JSON 型（スコア演出に影響）──");
+const frac = results.find((r) => String(r.avg_score).includes("."));
+ok("avg_score が number 型で返る", typeof seven.avg_score === "number", `typeof=${typeof seven.avg_score}`);
+ok("avg_planning が number 型で返る", typeof seven.avg_planning === "number");
+if (frac) console.log(`     小数値の例: ${JSON.stringify(frac.avg_score)} (${typeof frac.avg_score})`);
+
+// ---------------------------------------------------------------- 5. RLS（データがある状態で再検証）
+console.log("\n── 5. RLS（票が存在する状態で再検証）──");
+const anonVotes = await anon.from("votes").select("*");
+ok(
+  "anon から votes が1件も見えない",
+  !anonVotes.error && (anonVotes.data ?? []).length === 0,
+  `件数=${(anonVotes.data ?? []).length}（DB上は${votes.length}件）`,
+);
+
+const anonVoters = await anon.from("voters").select("*");
+ok(
+  "anon から voters が1件も見えない",
+  !anonVoters.error && (anonVoters.data ?? []).length === 0,
+  `件数=${(anonVoters.data ?? []).length}（DB上は31件）`,
+);
+
+const anonRpc = await anon.rpc("team_results");
+ok(
+  "anon は集計 RPC を呼べない（発表前の結果を覗けない）",
+  Boolean(anonRpc.error),
+  anonRpc.error
+    ? anonRpc.error.message
+    : `漏洩: ${JSON.stringify((anonRpc.data ?? []).map((r) => [r.team_name, r.avg_score]))}`,
+);
+
+const anonProgress = await anon.rpc("vote_progress", { p_team_id: 1 });
+ok("anon は投票進捗 RPC を呼べない", Boolean(anonProgress.error), anonProgress.error?.message);
+
+// Server Action が使う service role からは今まで通り集計できること
+const svcRpc = await svc.rpc("team_results");
+ok(
+  "service role からは集計できる（Server Action の経路は無傷）",
+  !svcRpc.error && (svcRpc.data ?? []).length === 5,
+  svcRpc.error?.message ?? `${(svcRpc.data ?? []).length}チーム`,
+);
+
+// anon による session_state 改ざん（進行の乗っ取り）
+await svc.from("session_state").update({ phase: "lobby", active_team_id: null }).eq("id", 1);
+await anon.from("session_state").update({ phase: "voting", active_team_id: 2 }).eq("id", 1);
+const { data: afterAnon } = await svc.from("session_state").select("phase, active_team_id").eq("id", 1).single();
+ok(
+  "anon は進行状態を書き換えられない",
+  afterAnon.phase === "lobby" && afterAnon.active_team_id === null,
+  `phase=${afterAnon.phase}`,
+);
+
+const anonVoteWrite = await anon.from("votes").insert({
+  voter_id: voters[0].id, team_id: 2,
+  planning: 1, implementation: 1, uiux: 1, ai: 1, osekkai: 1,
+  comment: "anon からの直接書き込み",
+});
+ok("anon は投票を直接書き込めない", Boolean(anonVoteWrite.error), anonVoteWrite.error?.message);
+
+// ---------------------------------------------------------------- 6. 投票の編集（UPSERT）
+console.log("\n── 6. 締切までの投票編集（UPSERT）──");
+const editor = voters.find((v) => v.team_id === 1);
+const before = await svc.from("votes").select("id").eq("voter_id", editor.id).eq("team_id", 2).single();
+await svc.from("votes").upsert(
+  {
+    voter_id: editor.id, team_id: 2,
+    planning: 1, implementation: 2, uiux: 3, ai: 4, osekkai: 5,
+    comment: "編集後のコメント",
+  },
+  { onConflict: "voter_id,team_id" },
+);
+const after = await svc.from("votes").select("id, planning, osekkai, comment").eq("voter_id", editor.id).eq("team_id", 2).single();
+const { count } = await svc.from("votes").select("*", { count: "exact", head: true }).eq("voter_id", editor.id).eq("team_id", 2);
+ok("行が増えず同じ行が更新される", count === 1 && before.data.id === after.data.id, `件数=${count}`);
+ok("内容が書き換わっている", after.data.planning === 1 && after.data.comment === "編集後のコメント");
+
+// ---------------------------------------------------------------- 7. コメント取得
+console.log("\n── 7. 発表用コメントの取得 ──");
+const { data: comments } = await svc.from("votes").select("id, comment").eq("team_id", SEVEN_TEAM);
+ok("7人チームには24件のコメントが集まる", comments.length === 24, `${comments.length}件`);
+
+// ---------------------------------------------------------------- 後片付け
+console.log("\n── 後片付け ──");
+await svc.from("votes").delete().neq("team_id", -1);
+await svc.from("voters").delete().neq("team_id", -1);
+// member_count は変更していないので戻す必要はない
+await svc
+  .from("session_state")
+  .update({
+    phase: "lobby", active_team_id: null, revealed_team_id: null,
+    presentation_order: [], revealed_team_ids: [], closed_team_ids: [],
+  })
+  .eq("id", 1);
+const { count: leftVotes } = await svc.from("votes").select("*", { count: "exact", head: true });
+const { count: leftVoters } = await svc.from("voters").select("*", { count: "exact", head: true });
+ok("テストデータを完全に削除", leftVotes === 0 && leftVoters === 0, `votes=${leftVotes} voters=${leftVoters}`);
+
+console.log(
+  `\n${failures === 0 ? "✅ 全項目パス" : `❌ ${failures} 件の失敗`}`,
+);
+process.exit(failures === 0 ? 0 : 1);

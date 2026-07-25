@@ -1,26 +1,128 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-noto-sans-jp), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-orbitron), var(--font-noto-sans-jp), sans-serif;
+
+  --color-ink-950: #04040c;
+  --color-ink-900: #080a18;
+  --color-ink-800: #0e1226;
+  --color-ink-700: #171c38;
+  --color-ink-600: #232a4d;
+
+  --color-neon-cyan: #22d3ee;
+  --color-neon-magenta: #f472b6;
+  --color-neon-violet: #a78bfa;
+  --color-neon-amber: #fbbf24;
+  --color-neon-lime: #34d399;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: dark;
+  --stage-accent: #22d3ee;
+}
+
+html,
+body {
+  background-color: #04040c;
+  color: #e8ecff;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+/* 画面全体に敷く背景グラデーション。--stage-accent を差し替えると色が変わる */
+.aurora-bg {
+  background:
+    radial-gradient(60rem 60rem at 15% -10%, color-mix(in oklab, var(--stage-accent) 22%, transparent), transparent 60%),
+    radial-gradient(50rem 50rem at 110% 10%, rgba(167, 139, 250, 0.18), transparent 60%),
+    radial-gradient(60rem 40rem at 50% 120%, rgba(244, 114, 182, 0.14), transparent 65%),
+    #04040c;
+  transition: background 900ms ease;
+}
+
+/*
+ * 結果発表画面用の明るい背景。
+ * 大画面に投影したときに沈んで見えないよう、投票・管理画面より
+ * ベースを持ち上げ、アクセント色を強めに乗せる。
+ */
+.aurora-bg--stage {
+  background:
+    radial-gradient(58rem 58rem at 12% -12%, color-mix(in oklab, var(--stage-accent) 48%, transparent), transparent 64%),
+    radial-gradient(50rem 50rem at 112% 8%, color-mix(in oklab, var(--stage-accent) 30%, transparent), transparent 62%),
+    radial-gradient(64rem 44rem at 50% 118%, rgba(167, 139, 250, 0.3), transparent 68%),
+    radial-gradient(90rem 70rem at 50% 45%, color-mix(in oklab, var(--stage-accent) 16%, transparent), transparent 72%),
+    linear-gradient(180deg, #141833 0%, #0d1024 55%, #10132a 100%);
+}
+
+/* すりガラス調のパネル */
+.glass {
+  background: color-mix(in oklab, #0e1226 78%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/*
+ * 発表画面のパネルは明るい背景の上に乗るので、
+ * 縁と内側のハイライトを強めて浮かせる。
+ */
+.stage-scope .glass {
+  background: color-mix(in oklab, #1a2044 62%, transparent);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* 走査線オーバーレイ（結果発表画面の質感づくり） */
+.scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: overlay;
+}
+
+.text-glow {
+  text-shadow:
+    0 0 8px color-mix(in oklab, var(--stage-accent) 70%, transparent),
+    0 0 32px color-mix(in oklab, var(--stage-accent) 45%, transparent);
+}
+
+/* 数値表示は等幅にして桁揺れを防ぐ */
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #080a18;
+}
+::-webkit-scrollbar-thumb {
+  background: #232a4d;
+  border-radius: 999px;
+}
+
+/* 演出を抑える設定の端末では動きを止めて、内容だけ読めるようにする */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
