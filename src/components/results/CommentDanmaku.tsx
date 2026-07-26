@@ -16,6 +16,8 @@ type Bubble = {
   /** 同じコメントを何周でも流せるように周回番号込みで一意化する */
   key: string;
   text: string;
+  /** 投稿者の名前 */
+  name: string;
   /** 画面幅に対する水平位置（%） */
   left: number;
   /**
@@ -79,6 +81,7 @@ export function CommentDanmaku({ comments, color, active }: Props) {
           {
             key: `${comment.id}-${cycle}`,
             text: comment.comment,
+            name: comment.name,
             left: Math.min(Math.max(left, 8), 92),
             travel: window.innerHeight + 140,
             duration: 8.5 + Math.random() * 2,
@@ -103,7 +106,7 @@ export function CommentDanmaku({ comments, color, active }: Props) {
       <div className="pointer-events-none absolute inset-0 overflow-hidden p-6">
         <div className="grid max-h-full grid-cols-1 gap-2 overflow-hidden sm:grid-cols-2 lg:grid-cols-3">
           {comments.slice(0, 12).map((c) => (
-            <Bubble key={c.id} text={c.comment} color={color} />
+            <Bubble key={c.id} text={c.comment} name={c.name} color={color} />
           ))}
         </div>
       </div>
@@ -156,7 +159,7 @@ export function CommentDanmaku({ comments, color, active }: Props) {
               }}
               onAnimationComplete={() => remove(bubble.key)}
             >
-              <Bubble text={bubble.text} color={color} />
+              <Bubble text={bubble.text} name={bubble.name} color={color} />
             </motion.div>
           </div>
         ))}
@@ -165,7 +168,15 @@ export function CommentDanmaku({ comments, color, active }: Props) {
   );
 }
 
-function Bubble({ text, color }: { text: string; color: string }) {
+function Bubble({
+  text,
+  name,
+  color,
+}: {
+  text: string;
+  name: string;
+  color: string;
+}) {
   return (
     <div
       className="relative rounded-2xl px-4 py-2.5 text-[15px] leading-snug font-medium whitespace-pre-wrap sm:text-base"
@@ -179,6 +190,13 @@ function Bubble({ text, color }: { text: string; color: string }) {
         textShadow: "0 1px 6px rgba(0,0,0,0.6)",
       }}
     >
+      {/*
+        投稿者名。名前は最長40文字入りうるので1行に切り詰め、
+        吹き出しの幅が名前に引きずられて横に伸びないようにする。
+      */}
+      <span className="mb-0.5 block max-w-[18rem] truncate text-xs font-bold text-white/70">
+        {name}
+      </span>
       {text}
       {/* 吹き出しのしっぽ */}
       <span

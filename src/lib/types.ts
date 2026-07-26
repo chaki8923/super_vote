@@ -67,6 +67,8 @@ export type TeamResult = {
 export type CommentItem = {
   id: string;
   comment: string;
+  /** 投稿者の名前。参加者が消えていた場合に備えてフォールバックを入れる */
+  name: string;
 };
 
 /** チーム1件分の発表データ */

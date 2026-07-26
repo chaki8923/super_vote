@@ -15,16 +15,30 @@ async function fetchAllResults(): Promise<TeamResult[]> {
 }
 
 async function fetchComments(teamId: number): Promise<CommentItem[]> {
+  // votes.voter_id → voters.id の外部キー越しに投稿者名を引く。
+  // service role で読むので RLS は関与しない（anon からは votes ごと不可視のまま）。
   const { data, error } = await getServiceClient()
     .from("votes")
-    .select("id, comment")
+    .select("id, comment, voters(name)")
     .eq("team_id", teamId)
     .order("created_at");
 
   if (error) {
     throw new Error(`コメントを取得できませんでした: ${error.message}`);
   }
-  return (data ?? []) as CommentItem[];
+
+  return (data ?? []).map((row) => {
+    // 多対一の埋め込みは実際にはオブジェクトで返るが、
+    // 型の上では配列にもなり得るのでどちらも受けられるようにしておく
+    const voters = row.voters as { name: string } | { name: string }[] | null;
+    const name = (Array.isArray(voters) ? voters[0]?.name : voters?.name) ?? "匿名";
+
+    return {
+      id: row.id as string,
+      comment: row.comment as string,
+      name,
+    };
+  });
 }
 
 /**

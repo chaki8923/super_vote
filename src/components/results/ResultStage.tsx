@@ -2,12 +2,15 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getRevealPayload } from "@/app/actions/results";
+import { useFireworks } from "@/hooks/useFireworks";
 import { useSessionState } from "@/hooks/useSessionState";
 import { StageBackdrop } from "@/components/three/StageBackdrop";
+import { randomColorIndex, type BurstPoint } from "@/lib/fireworks";
 import type { RevealPayload, SessionState, Team } from "@/lib/types";
+import { FireworksLayer, type FireworksHandle } from "./FireworksLayer";
 import { TeamReveal } from "./TeamReveal";
 
 type Props = {
@@ -62,6 +65,39 @@ export function ResultStage({ teams, initialSession, stage = false }: Props) {
     setConfettiTeamId(revealedTeamId);
   }, [revealedTeamId]);
 
+  // --- みんなで打ち上げる花火 ---
+  const fireworksRef = useRef<FireworksHandle>(null);
+
+  const handleRemoteBurst = useCallback((point: BurstPoint) => {
+    fireworksRef.current?.spawn(point.x, point.y, point.c);
+  }, []);
+
+  const { send } = useFireworks({
+    enabled: phase === "reveal",
+    onBurst: handleRemoteBurst,
+  });
+
+  function handlePointerDown(event: React.PointerEvent<HTMLElement>) {
+    if (phase !== "reveal") return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const point: BurstPoint = {
+      // 端末ごとの解像度差を吸収するため 0〜1 の比率で持つ
+      x: (event.clientX - rect.left) / rect.width,
+      y: (event.clientY - rect.top) / rect.height,
+      c: randomColorIndex(),
+    };
+
+    // 自分の画面には即座に出し、他の参加者へはまとめて送る
+    fireworksRef.current?.spawn(point.x, point.y, point.c);
+    send(point);
+  }
+
+  // 発表チームが変わったら前のチームの花火を消す
+  useEffect(() => {
+    fireworksRef.current?.clear();
+  }, [revealedTeamId]);
+
   // 表示してよいのは「今まさに発表対象になっているチーム」の結果だけ
   const currentReveal =
     phase === "reveal" && reveal?.result.team_id === revealedTeamId ? reveal : null;
@@ -75,8 +111,9 @@ export function ResultStage({ teams, initialSession, stage = false }: Props) {
 
   return (
     <main
-      className="stage-scope scanlines relative min-h-dvh overflow-hidden"
+      className="stage-scope scanlines relative min-h-dvh touch-manipulation overflow-hidden select-none"
       style={{ ["--stage-accent" as string]: activeColor }}
+      onPointerDown={handlePointerDown}
     >
       <StageBackdrop
         color={activeColor}
@@ -117,7 +154,43 @@ export function ResultStage({ teams, initialSession, stage = false }: Props) {
           )}
         </AnimatePresence>
       </div>
+
+      {/* 花火は最前面。pointer-events-none なのでクリックは main が拾う */}
+      <FireworksLayer ref={fireworksRef} />
+
+      {/* 操作に気づいてもらうためのヒント（投影画面では出さない） */}
+      {phase === "reveal" && !stage && <TapHint />}
     </main>
+  );
+}
+
+/** 発表が始まってしばらくしてから出て、少ししたら消える操作ヒント。 */
+function TapHint() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const show = window.setTimeout(() => setVisible(true), 1200);
+    const hide = window.setTimeout(() => setVisible(false), 7000);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, []);
+
+  return (
+    <AnimatePresence>
+      {visible && (
+        <motion.p
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ duration: 0.5 }}
+          className="glass pointer-events-none absolute inset-x-0 bottom-6 z-40 mx-auto w-fit rounded-full px-5 py-2.5 text-xs font-bold text-white/80"
+        >
+          画面をタップすると花火が上がります 🎆
+        </motion.p>
+      )}
+    </AnimatePresence>
   );
 }
 

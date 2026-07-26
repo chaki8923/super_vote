@@ -197,7 +197,7 @@ export function VoteForm({ team, open }: Props) {
           </span>
         </div>
         <p className="text-xs text-white/40">
-          結果発表でこのコメントが画面に流れます
+          結果発表で、あなたの名前とともに画面に流れます
         </p>
         <textarea
           id="comment"
