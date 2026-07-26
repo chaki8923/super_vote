@@ -256,6 +256,123 @@ ok(
   `${comments.length}件`,
 );
 
+// ---------------------------------------------------------------- 8. 進行フロー
+// 「締め切る」を押さずに次のチームの受付開始へ進む操作は当日ふつうに起きる。
+// これで締切記録が飛ぶと順位が永久に確定しなくなるため、ここで守る。
+console.log("\n── 8. 進行フロー（締切記録が飛ばないこと）──");
+
+const allTeamIds = [1, 2, 3, 4, 5];
+
+// 注意: このスクリプトは .mjs なので Server Action（TypeScript）を直接呼べず、
+// 下の2関数は src/app/admin/actions.ts の openVoting / closeVoting のロジックを
+// 写したもの。actions.ts 側の締切ロジックを変えたらここも必ず合わせること。
+// （ロジックの取り違えは検出できるが、actions.ts との乖離は検出できない）
+
+/** Server Action の openVoting と同じ更新をDB上で再現する */
+async function openVotingLike(teamId) {
+  const { data: s } = await svc
+    .from("session_state")
+    .select("active_team_id, closed_team_ids")
+    .eq("id", 1)
+    .single();
+
+  const closed = new Set(s.closed_team_ids);
+  if (s.active_team_id !== null && s.active_team_id !== teamId) closed.add(s.active_team_id);
+  closed.delete(teamId);
+
+  await svc
+    .from("session_state")
+    .update({
+      phase: "voting",
+      active_team_id: teamId,
+      revealed_team_id: null,
+      closed_team_ids: [...closed].sort((a, b) => a - b),
+    })
+    .eq("id", 1);
+}
+
+/** Server Action の closeVoting と同じ更新 */
+async function closeVotingLike() {
+  const { data: s } = await svc
+    .from("session_state")
+    .select("active_team_id, closed_team_ids")
+    .eq("id", 1)
+    .single();
+
+  const closed = new Set(s.closed_team_ids);
+  if (s.active_team_id !== null) closed.add(s.active_team_id);
+
+  await svc
+    .from("session_state")
+    .update({
+      phase: "intermission",
+      active_team_id: null,
+      closed_team_ids: [...closed].sort((a, b) => a - b),
+    })
+    .eq("id", 1);
+}
+
+const readClosed = async () => {
+  const { data } = await svc
+    .from("session_state")
+    .select("closed_team_ids")
+    .eq("id", 1)
+    .single();
+  return data.closed_team_ids;
+};
+
+// リセットしてから、締め切らずに 1 → 2 と切り替える
+await svc
+  .from("session_state")
+  .update({ phase: "lobby", active_team_id: null, closed_team_ids: [] })
+  .eq("id", 1);
+
+await openVotingLike(1);
+await openVotingLike(2);
+ok(
+  "締め切らずに切り替えても前のチームが締切済みになる",
+  (await readClosed()).includes(1),
+  `closed=${JSON.stringify(await readClosed())}`,
+);
+
+// 残りも切り替えだけで回し、最後だけ締め切る
+await openVotingLike(3);
+await openVotingLike(4);
+await openVotingLike(5);
+await closeVotingLike();
+
+const afterRound = await readClosed();
+ok(
+  "切り替えだけで一巡しても全5チームが締切済みになる（＝順位が確定する）",
+  allTeamIds.every((id) => afterRound.includes(id)),
+  `closed=${JSON.stringify(afterRound)}`,
+);
+
+// 一度締め切ったチームを再開したら、そのチームは未締切に戻る
+await openVotingLike(3);
+const afterReopen = await readClosed();
+ok(
+  "締切済みのチームを再開すると未締切に戻る（再開中は順位を確定させない）",
+  !afterReopen.includes(3) && afterReopen.includes(1),
+  `closed=${JSON.stringify(afterReopen)}`,
+);
+
+// finalizeVoting 相当: どんな状態からでも全チーム締切済みにする
+await svc
+  .from("session_state")
+  .update({
+    phase: "intermission",
+    active_team_id: null,
+    closed_team_ids: allTeamIds,
+  })
+  .eq("id", 1);
+const afterFinalize = await readClosed();
+ok(
+  "順位を確定する操作で全チームが締切済みになる",
+  allTeamIds.every((id) => afterFinalize.includes(id)),
+  `closed=${JSON.stringify(afterFinalize)}`,
+);
+
 // ---------------------------------------------------------------- 後片付け
 console.log("\n── 後片付け ──");
 await svc.from("votes").delete().not("id", "is", null);

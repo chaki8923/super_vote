@@ -66,13 +66,30 @@ async function updateSession(
   return { ok: true, data: data as SessionState };
 }
 
-/** 指定チームの投票受付を開始する。全参加者の画面が Realtime で切り替わる。 */
+/**
+ * 指定チームの投票受付を開始する。全参加者の画面が Realtime で切り替わる。
+ *
+ * 「締め切る」を押さずに次のチームの受付開始を押す進行は自然に起きるので、
+ * 切り替えた時点で直前のチームを締切済みとして記録する。これが無いと
+ * そのチームが永久に未締切のまま残り、順位が確定しなくなる。
+ */
 export async function openVoting(teamId: number): Promise<ActionResult<SessionState>> {
   await requireAdmin();
+  const session = await fetchSessionState();
+
+  const closed = new Set(session.closed_team_ids);
+
+  if (session.active_team_id !== null && session.active_team_id !== teamId) {
+    closed.add(session.active_team_id);
+  }
+  // これから開くチームはまだ終わっていないので締切リストから外す（再開に対応）
+  closed.delete(teamId);
+
   return updateSession({
     phase: "voting",
     active_team_id: teamId,
     revealed_team_id: null,
+    closed_team_ids: [...closed].sort((a, b) => a - b),
   });
 }
 
@@ -88,6 +105,23 @@ export async function closeVoting(): Promise<ActionResult<SessionState>> {
     phase: "intermission",
     active_team_id: null,
     closed_team_ids: [...closed].sort((a, b) => a - b),
+  });
+}
+
+/**
+ * 全チームの投票を締め切って順位を確定させる。
+ *
+ * 通常は各チームを順に締め切れば自然に確定するが、締切記録が揃わないまま
+ * 進んでしまった場合の復旧手段としても使う。
+ */
+export async function finalizeVoting(): Promise<ActionResult<SessionState>> {
+  await requireAdmin();
+  const teams = await fetchTeams();
+
+  return updateSession({
+    phase: "intermission",
+    active_team_id: null,
+    closed_team_ids: teams.map((t) => t.id).sort((a, b) => a - b),
   });
 }
 

@@ -8,6 +8,7 @@ import {
   backToIntermission,
   clearAllVotes,
   closeVoting,
+  finalizeVoting,
   getAdminOverview,
   logoutAdmin,
   openVoting,
@@ -90,6 +91,44 @@ export function AdminConsole({ teams, initialSession }: Props) {
     run(closeVoting);
   }
 
+  /**
+   * 受付中のチームから別のチームへ切り替えると、前のチームは自動で締切になる。
+   * 取りこぼしに気づけるよう、未投票者が残っていれば締切と同じ確認を出す。
+   */
+  function handleOpenVoting(target: Team) {
+    if (activeTeam && activeTeam.id !== target.id && activePending.length > 0) {
+      const names = activePending.map((v) => v.name).join("、");
+      const okToSwitch = window.confirm(
+        `${activeTeam.name} はまだ ${activePending.length} 名が投票していません。\n\n${names}\n\n` +
+          `締め切って「${target.name}」の受付を開始しますか？`,
+      );
+      if (!okToSwitch) return;
+    }
+    run(() => openVoting(target.id));
+  }
+
+  /** 順位を確定させる。押し間違いが痛いので必ず確認する。 */
+  function handleFinalize() {
+    const noVotes = teams.filter(
+      (t) => (overview?.perTeam.find((p) => p.teamId === t.id)?.votedCount ?? 0) === 0,
+    );
+
+    const warning =
+      noVotes.length > 0
+        ? `\n\n⚠ 次のチームには投票が1件もありません:\n${noVotes.map((t) => t.name).join("、")}\n` +
+          `このまま確定すると順位がおかしくなります。`
+        : "";
+
+    const okToFinalize = window.confirm(
+      `全チームの投票を締め切って順位を確定します。${warning}\n\nよろしいですか？`,
+    );
+    if (!okToFinalize) return;
+
+    run(finalizeVoting);
+  }
+
+  const pendingCloseTeams = teams.filter((t) => !closed.includes(t.id));
+
   return (
     <div className="aurora-bg min-h-dvh px-4 py-6 sm:px-6 sm:py-8">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -165,10 +204,23 @@ export function AdminConsole({ teams, initialSession }: Props) {
 
           {/* 順位は全チーム締切後にしか確定しない（未投票チームが下位に入るため） */}
           {!allClosed && (
-            <p className="mt-4 rounded-lg border border-neon-amber/30 bg-neon-amber/8 px-3.5 py-2.5 text-[11px] leading-relaxed text-neon-amber">
-              全チームの投票を締め切るまで順位は確定しません。この状態で発表すると
-              順位を伏せた演出になります（点数とコメントは表示されます）。
-            </p>
+            <div className="mt-4 flex flex-col gap-2.5 rounded-lg border border-neon-amber/30 bg-neon-amber/8 px-3.5 py-3">
+              <p className="text-[11px] leading-relaxed text-neon-amber">
+                順位が確定していません。この状態で発表すると順位を伏せた演出になります
+                （点数とコメントは表示されます）。
+              </p>
+              <p className="text-[11px] leading-relaxed text-neon-amber/70">
+                未締切: {pendingCloseTeams.map((t) => t.name).join(" / ")}
+              </p>
+              <button
+                type="button"
+                onClick={handleFinalize}
+                disabled={pending}
+                className="self-start rounded-lg border border-neon-amber/50 bg-neon-amber/15 px-3.5 py-2 text-xs font-bold text-neon-amber transition hover:bg-neon-amber/25 disabled:opacity-40"
+              >
+                順位を確定する
+              </button>
+            </div>
           )}
         </section>
 
@@ -225,7 +277,7 @@ export function AdminConsole({ teams, initialSession }: Props) {
                       {stat ? `${stat.votedCount} / ${stat.eligibleCount}` : "-"}
                     </span>
                     <ActionButton
-                      onClick={() => run(() => openVoting(team.id))}
+                      onClick={() => handleOpenVoting(team)}
                       disabled={pending || isActive}
                       tone={isActive ? "ghost" : isClosed ? "ghost" : "primary"}
                       accent={team.color}

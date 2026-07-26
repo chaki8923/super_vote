@@ -1,0 +1,13 @@
+{
+  "quality_signal": 8498,
+  "files_analyzed": 49,
+  "dimensions": {
+    "acyclicity": 1.0,
+    "depth": 1.0,
+    "equality": 0.5207567059036888,
+    "redundancy": 0.8777777777777778,
+    "modularity": 0.9696969696969697,
+    "coverage_discipline": 1.0
+  },
+  "timestamp": 1785036983
+}
