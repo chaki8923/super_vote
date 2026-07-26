@@ -146,7 +146,7 @@ export async function clearAllVotes(): Promise<ActionResult> {
   const { error } = await getServiceClient()
     .from("votes")
     .delete()
-    .neq("team_id", -1); // 全件
+    .not("id", "is", null); // 全件
 
   if (error) return { ok: false, error: `投票の削除に失敗しました: ${error.message}` };
   return { ok: true, data: undefined };
@@ -154,13 +154,29 @@ export async function clearAllVotes(): Promise<ActionResult> {
 
 // ---------------------------------------------------------------- 監視
 
+export type VoterProgress = {
+  id: string;
+  name: string;
+  /** null は所属なし（観覧・運営・メンター）。全チームが投票対象になる */
+  teamId: number | null;
+  /** 投票済みのチーム ID */
+  votedTeamIds: number[];
+};
+
 export type AdminOverview = {
   totalVoters: number;
+  /** どのチームにも所属していない投票者の数 */
+  noTeamCount: number;
   perTeam: {
     teamId: number;
     votedCount: number;
     eligibleCount: number;
   }[];
+  /**
+   * 参加者ごとの投票状況。誰が未投票かを管理画面で名前まで出すために使う。
+   * 数十名規模なので毎回まるごと返しても軽い。
+   */
+  voters: VoterProgress[];
   /** 全チーム締切済みか。false のあいだ順位は信用できない */
   rankReady: boolean;
   /** rankReady のときだけ入る。発表順を組むために管理者だけが見られる */
@@ -176,14 +192,14 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const sb = getServiceClient();
 
   const [{ data: voters }, { data: votes }, session, teams] = await Promise.all([
-    sb.from("voters").select("id, team_id"),
-    sb.from("votes").select("team_id"),
+    sb.from("voters").select("id, name, team_id").order("created_at"),
+    sb.from("votes").select("team_id, voter_id"),
     fetchSessionState(),
     fetchTeams(),
   ]);
 
-  const voterList = voters ?? [];
-  const voteList = votes ?? [];
+  const voterList = (voters ?? []) as { id: string; name: string; team_id: number | null }[];
+  const voteList = (votes ?? []) as { team_id: number; voter_id: string }[];
   const rankReady = isRankReady(session, teams);
 
   let ranks: AdminOverview["ranks"] = null;
@@ -196,28 +212,31 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     }));
   }
 
+  // voter_id → 投票済みチーム の索引を1回だけ作る
+  const votedByVoter = new Map<string, number[]>();
+  for (const vote of voteList) {
+    const list = votedByVoter.get(vote.voter_id);
+    if (list) list.push(vote.team_id);
+    else votedByVoter.set(vote.voter_id, [vote.team_id]);
+  }
+
   return {
     totalVoters: voterList.length,
+    noTeamCount: voterList.filter((v) => v.team_id === null).length,
     perTeam: teams.map((team) => ({
       teamId: team.id,
       votedCount: voteList.filter((v) => v.team_id === team.id).length,
-      // 自チームには投票できないので、そのチーム所属者を除いた人数が母数
+      // 自チームには投票できないので、そのチーム所属者を除いた人数が母数。
+      // 所属なし（null）は全チームで母数に含まれる。
       eligibleCount: voterList.filter((v) => v.team_id !== team.id).length,
+    })),
+    voters: voterList.map((v) => ({
+      id: v.id,
+      name: v.name,
+      teamId: v.team_id,
+      votedTeamIds: votedByVoter.get(v.id) ?? [],
     })),
     rankReady,
     ranks,
   };
-}
-
-/** 参加者一覧（管理画面での確認用）。 */
-export async function getVoterList(): Promise<
-  { id: string; name: string; team_id: number }[]
-> {
-  await requireAdmin();
-  const { data } = await getServiceClient()
-    .from("voters")
-    .select("id, name, team_id")
-    .order("created_at");
-
-  return (data ?? []) as { id: string; name: string; team_id: number }[];
 }

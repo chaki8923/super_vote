@@ -27,27 +27,31 @@ export async function getCurrentVoter(): Promise<Voter | null> {
  */
 export async function registerVoter(input: {
   name: string;
-  teamId: number;
+  /** null は「どのチームにも所属していない」（観覧・運営・メンター） */
+  teamId: number | null;
 }): Promise<ActionResult<Voter>> {
   const name = input.name.trim();
 
   if (name.length === 0 || name.length > 40) {
     return { ok: false, error: "名前は1〜40文字で入力してください。" };
   }
-  if (!Number.isInteger(input.teamId)) {
+  if (input.teamId !== null && !Number.isInteger(input.teamId)) {
     return { ok: false, error: "所属チームを選択してください。" };
   }
 
   const sb = getServiceClient();
 
-  const { data: team } = await sb
-    .from("teams")
-    .select("id")
-    .eq("id", input.teamId)
-    .maybeSingle();
+  // 所属なしのときはチームの存在確認をしない
+  if (input.teamId !== null) {
+    const { data: team } = await sb
+      .from("teams")
+      .select("id")
+      .eq("id", input.teamId)
+      .maybeSingle();
 
-  if (!team) {
-    return { ok: false, error: "存在しないチームです。" };
+    if (!team) {
+      return { ok: false, error: "存在しないチームです。" };
+    }
   }
 
   const existingId = await getVoterId();
@@ -71,7 +75,10 @@ export async function registerVoter(input: {
         return { ok: false, error: `登録情報を更新できませんでした: ${error?.message}` };
       }
 
-      if (existing.team_id !== input.teamId) {
+      // 所属チームを変えた場合、新しい自チームへ投じていた票は
+      // 「自チームには投票できない」ルールに反するので消す。
+      // 所属なしへ変えた場合は消すべき票が無いので何もしない。
+      if (input.teamId !== null && existing.team_id !== input.teamId) {
         await sb.from("votes").delete().eq("voter_id", existingId).eq("team_id", input.teamId);
       }
 

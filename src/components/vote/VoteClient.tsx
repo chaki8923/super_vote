@@ -48,8 +48,12 @@ export function VoteClient({ teams, voter, initialSession }: Props) {
         <header className="flex items-center justify-between gap-3 px-1">
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">{voter.name}</p>
-            <p className="truncate text-xs" style={{ color: myTeam?.color }}>
-              {myTeam?.name}
+            <p
+              className="truncate text-xs"
+              style={{ color: myTeam?.color ?? "rgba(255,255,255,0.45)" }}
+            >
+              {/* 所属なしの投票者（観覧・運営）はチーム名の代わりにこう出す */}
+              {myTeam?.name ?? "所属なし（全チームに投票できます）"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3">
@@ -142,7 +146,8 @@ function VotedSummary({
 }: {
   teams: Team[];
   session: SessionState | null;
-  voterTeamId: number;
+  /** null は所属なし（どのチームも「自チーム」にならない） */
+  voterTeamId: number | null;
 }) {
   const closed = session?.closed_team_ids ?? [];
   const active = session?.active_team_id ?? null;

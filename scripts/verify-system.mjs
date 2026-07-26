@@ -28,9 +28,12 @@ const SEVEN_TEAM = 1; // れあかつ
 const MEMBERS = { 1: 7, 2: 6, 3: 6, 4: 6, 5: 6 };
 
 console.log("── データ投入 ──");
-await svc.from("votes").delete().neq("team_id", -1);
-await svc.from("voters").delete().neq("team_id", -1);
+await svc.from("votes").delete().not("id", "is", null);
+await svc.from("voters").delete().not("id", "is", null);
 // member_count は本番値（れあかつ=7）をそのまま使う。スコア計算には影響しない。
+
+/** チームに属さない投票者（観覧・運営・メンター）。全チームに投票できる。 */
+const NO_TEAM_COUNT = 3;
 
 const voterRows = [];
 for (const [teamId, count] of Object.entries(MEMBERS)) {
@@ -38,10 +41,34 @@ for (const [teamId, count] of Object.entries(MEMBERS)) {
     voterRows.push({ name: `T${teamId}-メンバー${i}`, team_id: Number(teamId) });
   }
 }
-const { data: voters, error: vErr } = await svc.from("voters").insert(voterRows).select();
-ok("31名の参加者を登録", !vErr && voters.length === 31, `${voters?.length ?? 0}名`);
+for (let i = 1; i <= NO_TEAM_COUNT; i++) {
+  voterRows.push({ name: `観覧者${i}`, team_id: null });
+}
 
-// 全員が自分以外の4チームへ投票する。
+const { data: voters, error: vErr } = await svc.from("voters").insert(voterRows).select();
+ok(
+  `31名 + 所属なし${NO_TEAM_COUNT}名を登録`,
+  !vErr && voters?.length === 31 + NO_TEAM_COUNT,
+  vErr?.message ?? `${voters?.length ?? 0}名`,
+);
+
+if (vErr || !voters) {
+  if (vErr?.message?.includes("not-null constraint")) {
+    console.error(
+      "\n❌ voters.team_id がまだ NOT NULL です。" +
+        "\n   supabase/migrations/0006_allow_no_team_voter.sql を適用してください:" +
+        "\n\n   alter table public.voters alter column team_id drop not null;\n",
+    );
+  }
+  process.exit(1);
+}
+ok(
+  "team_id = NULL の投票者を登録できる",
+  (voters ?? []).filter((v) => v.team_id === null).length === NO_TEAM_COUNT,
+  `${(voters ?? []).filter((v) => v.team_id === null).length}名`,
+);
+
+// 全員が自分以外のチームへ投票する（所属なしは5チーム全部）。
 // 7人チームだけ意図的に高得点を集めて、合計と平均で順位が入れ替わることを見る。
 const votes = [];
 for (const voter of voters) {
@@ -63,6 +90,19 @@ for (const voter of voters) {
 const { error: voteErr } = await svc.from("votes").insert(votes);
 ok("投票を一括登録", !voteErr, voteErr?.message ?? `${votes.length}票`);
 
+// ---------------------------------------------------------------- 0. 所属なしの投票者
+console.log("\n── 0. 所属なしの投票者（観覧・運営）──");
+const guest = voters.find((v) => v.team_id === null);
+const { data: guestVotes } = await svc
+  .from("votes")
+  .select("team_id")
+  .eq("voter_id", guest.id);
+ok(
+  "所属なしの人は5チームすべてに投票できる（トリガーに弾かれない）",
+  guestVotes.length === 5,
+  `${guestVotes.length}チームへ投票`,
+);
+
 // ---------------------------------------------------------------- 1. 自チーム投票の禁止
 console.log("\n── 1. 自チーム投票の禁止（DBトリガー）──");
 const selfVoter = voters.find((v) => v.team_id === 1);
@@ -83,8 +123,23 @@ console.log("\n── 2. 人数差による投票者数の非対称性 ──");
 const { data: results } = await svc.rpc("team_results");
 const seven = results.find((r) => r.team_id === SEVEN_TEAM);
 const six = results.find((r) => r.team_id !== SEVEN_TEAM);
-ok("7人チームへの投票者は24名", seven.voter_count === 24, `${seven.voter_count}名`);
-ok("6人チームへの投票者は25名", six.voter_count === 25, `${six.voter_count}名`);
+
+// 所属なしの人は全チームの母数に等しく加わるので、差は 1 のまま変わらない
+ok(
+  `7人チームへの投票者は ${24 + NO_TEAM_COUNT} 名（24 + 所属なし${NO_TEAM_COUNT}）`,
+  seven.voter_count === 24 + NO_TEAM_COUNT,
+  `${seven.voter_count}名`,
+);
+ok(
+  `6人チームへの投票者は ${25 + NO_TEAM_COUNT} 名（25 + 所属なし${NO_TEAM_COUNT}）`,
+  six.voter_count === 25 + NO_TEAM_COUNT,
+  `${six.voter_count}名`,
+);
+ok(
+  "所属なしを足しても不利の差は1名のまま（全チームに等しく加わる）",
+  six.voter_count - seven.voter_count === 1,
+  `差 ${six.voter_count - seven.voter_count}名`,
+);
 
 // ---------------------------------------------------------------- 3. 公平性の核心
 console.log("\n── 3. 平均点による公平化（本システムの核心）──");
@@ -195,12 +250,16 @@ ok("内容が書き換わっている", after.data.planning === 1 && after.data.
 // ---------------------------------------------------------------- 7. コメント取得
 console.log("\n── 7. 発表用コメントの取得 ──");
 const { data: comments } = await svc.from("votes").select("id, comment").eq("team_id", SEVEN_TEAM);
-ok("7人チームには24件のコメントが集まる", comments.length === 24, `${comments.length}件`);
+ok(
+  `7人チームには ${24 + NO_TEAM_COUNT} 件のコメントが集まる`,
+  comments.length === 24 + NO_TEAM_COUNT,
+  `${comments.length}件`,
+);
 
 // ---------------------------------------------------------------- 後片付け
 console.log("\n── 後片付け ──");
-await svc.from("votes").delete().neq("team_id", -1);
-await svc.from("voters").delete().neq("team_id", -1);
+await svc.from("votes").delete().not("id", "is", null);
+await svc.from("voters").delete().not("id", "is", null);
 // member_count は変更していないので戻す必要はない
 await svc
   .from("session_state")

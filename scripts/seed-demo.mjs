@@ -45,8 +45,8 @@ const mode = process.argv[2] ?? "seed";
 const targetSlug = process.argv[3];
 
 async function reset() {
-  await svc.from("votes").delete().neq("team_id", -1);
-  await svc.from("voters").delete().neq("team_id", -1);
+  await svc.from("votes").delete().not("id", "is", null);
+  await svc.from("voters").delete().not("id", "is", null);
   await svc
     .from("session_state")
     .update({
@@ -77,6 +77,11 @@ for (const [teamId, count] of Object.entries(MEMBERS)) {
     voterRows.push({ name: `T${teamId}-メンバー${i}`, team_id: Number(teamId) });
   }
 }
+// チームに属さない投票者（観覧・運営）。全チームに投票できる
+for (const name of ["観覧 一郎", "運営 二郎", "メンター 三郎"]) {
+  voterRows.push({ name, team_id: null });
+}
+
 const { data: voters } = await svc.from("voters").insert(voterRows).select();
 
 // --- 投票（チームごとに平均が散らばるようにする） ---

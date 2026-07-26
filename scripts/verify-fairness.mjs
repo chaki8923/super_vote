@@ -22,8 +22,8 @@ const MEMBERS = { 1: 7, 2: 6, 3: 6, 4: 6, 5: 6 };
 console.log("シナリオ: 全チームが全員から完全に同じ評価（全項目4点）を得た場合");
 console.log("→ 実力は完全に互角。順位付けの公平性だけを切り出して検証する。\n");
 
-await svc.from("votes").delete().neq("team_id", -1);
-await svc.from("voters").delete().neq("team_id", -1);
+await svc.from("votes").delete().not("id", "is", null);
+await svc.from("voters").delete().not("id", "is", null);
 // member_count は本番値（れあかつ=7）をそのまま使う
 
 const voterRows = [];
@@ -83,8 +83,8 @@ ok(
 );
 
 // 後片付け
-await svc.from("votes").delete().neq("team_id", -1);
-await svc.from("voters").delete().neq("team_id", -1);
+await svc.from("votes").delete().not("id", "is", null);
+await svc.from("voters").delete().not("id", "is", null);
 // member_count は変更していないので戻す必要はない
 
 console.log(`\n${failures === 0 ? "✅ 公平性の検証パス" : `❌ ${failures} 件の失敗`}`);

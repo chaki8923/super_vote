@@ -13,6 +13,7 @@ import {
   openVoting,
   resetProgress,
   type AdminOverview,
+  type VoterProgress,
 } from "@/app/admin/actions";
 import { useSessionState } from "@/hooks/useSessionState";
 import type { SessionState, Team } from "@/lib/types";
@@ -58,11 +59,35 @@ export function AdminConsole({ teams, initialSession }: Props) {
   const closed = session?.closed_team_ids ?? [];
   const allClosed = teams.every((t) => closed.includes(t.id));
 
+  /** そのチームにまだ投票していない人（自チーム所属者は対象外） */
+  function pendingVotersFor(teamId: number): VoterProgress[] {
+    return (overview?.voters ?? []).filter(
+      (v) => v.teamId !== teamId && !v.votedTeamIds.includes(teamId),
+    );
+  }
+
+  const activePending = activeTeam ? pendingVotersFor(activeTeam.id) : [];
+
   function run(action: () => Promise<unknown>) {
     startTransition(async () => {
       await action();
       await refreshOverview();
     });
+  }
+
+  /**
+   * 締切は取り返しがつきにくい（再開はできるが進行が乱れる）ので、
+   * 未投票者が残っているときだけ確認する。全員済んでいれば黙って実行する。
+   */
+  function handleCloseVoting() {
+    if (activePending.length > 0) {
+      const names = activePending.map((v) => v.name).join("、");
+      const okToClose = window.confirm(
+        `まだ ${activePending.length} 名が投票していません。\n\n${names}\n\n締め切りますか？`,
+      );
+      if (!okToClose) return;
+    }
+    run(closeVoting);
   }
 
   return (
@@ -119,12 +144,9 @@ export function AdminConsole({ teams, initialSession }: Props) {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {phase === "voting" && (
-              <ActionButton
-                onClick={() => run(closeVoting)}
-                disabled={pending}
-                tone="danger"
-              >
+              <ActionButton onClick={handleCloseVoting} disabled={pending} tone="danger">
                 投票を締め切る
+                {activePending.length > 0 && `（未投票 ${activePending.length}名）`}
               </ActionButton>
             )}
             {phase === "reveal" && (
@@ -156,6 +178,11 @@ export function AdminConsole({ teams, initialSession }: Props) {
             <h2 className="text-sm font-bold">投票受付</h2>
             <span className="text-[10px] tracking-widest text-white/35">
               参加者 {overview?.totalVoters ?? "-"} 名
+              {overview && overview.noTeamCount > 0 && (
+                <span className="ml-1.5 text-white/25">
+                  （うち所属なし {overview.noTeamCount} 名）
+                </span>
+              )}
             </span>
           </div>
           <p className="text-xs text-white/45">
@@ -215,11 +242,21 @@ export function AdminConsole({ teams, initialSession }: Props) {
                       transition={{ type: "spring", stiffness: 160, damping: 24 }}
                     />
                   </div>
+
+                  {/* 受付中のチームだけ、誰がまだ投票していないかを名前で出す */}
+                  {isActive && overview && (
+                    <PendingVoters voters={pendingVotersFor(team.id)} />
+                  )}
                 </li>
               );
             })}
           </ul>
         </section>
+
+        {/* --- 参加者ごとの投票状況（最終確認用） --- */}
+        {overview && overview.voters.length > 0 && (
+          <VoterMatrix teams={teams} overview={overview} />
+        )}
 
         {/* --- 発表順 --- */}
         <PresentationOrderList
@@ -265,6 +302,139 @@ export function AdminConsole({ teams, initialSession }: Props) {
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * 受付中チームの未投票者。誰を待てばいいかを名前で示し、
+ * 全員済んだら締め切ってよい合図に切り替える。
+ */
+function PendingVoters({ voters }: { voters: VoterProgress[] }) {
+  if (voters.length === 0) {
+    return (
+      <p className="flex items-center gap-1.5 rounded-lg bg-emerald-400/10 px-2.5 py-2 text-xs font-bold text-emerald-300">
+        <span aria-hidden>✓</span> 全員投票完了
+      </p>
+    );
+  }
+
+  return (
+    <div className="rounded-lg bg-amber-400/10 px-2.5 py-2">
+      <p className="text-xs font-bold text-amber-300">
+        <span aria-hidden>⚠</span> 未投票 {voters.length} 名
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-amber-200/75">
+        {voters.map((v) => v.name).join("　")}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * 参加者ごとの投票状況の一覧。結果発表へ進む前の最終確認用なので
+ * 普段は畳んでおき、未完了の人を上に寄せて探しやすくする。
+ */
+function VoterMatrix({
+  teams,
+  overview,
+}: {
+  teams: Team[];
+  overview: AdminOverview;
+}) {
+  // その人が投票すべきチーム数（所属なしは全チームが対象）
+  const requiredFor = (voter: VoterProgress) =>
+    voter.teamId === null ? teams.length : teams.length - 1;
+
+  const rows = [...overview.voters]
+    .map((voter) => {
+      const required = requiredFor(voter);
+      const done = voter.votedTeamIds.length;
+      return { voter, required, done, complete: done >= required };
+    })
+    // 未完了の人を先頭に、その中でも進みの遅い人を上に
+    .sort((a, b) => {
+      if (a.complete !== b.complete) return a.complete ? 1 : -1;
+      return a.done - b.done;
+    });
+
+  const completeCount = rows.filter((r) => r.complete).length;
+
+  return (
+    <details className="glass rounded-2xl p-5">
+      <summary className="cursor-pointer text-sm font-bold text-white/70">
+        参加者ごとの投票状況（{completeCount} / {rows.length} 名完了）
+      </summary>
+
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[26rem] border-collapse text-left">
+          <thead>
+            <tr className="text-[10px] tracking-widest text-white/35">
+              <th className="pb-2 pr-3 font-normal">参加者</th>
+              {teams.map((team) => (
+                <th key={team.id} className="pb-2 text-center font-normal">
+                  <span
+                    className="mx-auto block size-2.5 rounded-full"
+                    style={{ background: team.color }}
+                    title={team.name}
+                  />
+                </th>
+              ))}
+              <th className="pb-2 pl-3 text-right font-normal">進捗</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ voter, required, done, complete }) => (
+              <tr key={voter.id} className="border-t border-white/6">
+                <td className="max-w-[10rem] truncate py-1.5 pr-3 text-xs">
+                  {voter.name}
+                  {voter.teamId === null && (
+                    <span className="ml-1.5 text-[10px] text-white/30">所属なし</span>
+                  )}
+                </td>
+
+                {teams.map((team) => {
+                  const own = voter.teamId === team.id;
+                  const voted = voter.votedTeamIds.includes(team.id);
+                  return (
+                    <td key={team.id} className="py-1.5 text-center">
+                      {own ? (
+                        // 自チームは投票対象外
+                        <span className="text-white/20" title="自チーム（投票不可）">
+                          —
+                        </span>
+                      ) : voted ? (
+                        <span style={{ color: team.color }} title="投票済み">
+                          ✓
+                        </span>
+                      ) : (
+                        <span className="text-white/25" title="未投票">
+                          ・
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+
+                <td className="tabular py-1.5 pl-3 text-right text-[11px]">
+                  {complete ? (
+                    <span className="text-emerald-300">完了</span>
+                  ) : (
+                    <span className="text-amber-300">
+                      {done}/{required}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="mt-3 text-[10px] text-white/30">
+        — 自チーム（投票不可） ／ ✓ 投票済み ／ ・ 未投票
+        {overview.noTeamCount > 0 && "　所属なしの方は5チームすべてが対象です"}
+      </p>
+    </details>
   );
 }
 

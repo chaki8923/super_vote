@@ -27,7 +27,11 @@ export type SessionState = {
 export type Voter = {
   id: string;
   name: string;
-  team_id: number;
+  /**
+   * NULL はどのチームにも所属しない投票者（観覧・運営・メンター）。
+   * 自チーム投票の制限を受けないため、全5チームに投票できる。
+   */
+  team_id: number | null;
   is_admin: boolean;
 };
 

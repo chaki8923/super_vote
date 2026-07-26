@@ -12,23 +12,41 @@ type Props = {
   currentVoter: Voter | null;
 };
 
+/**
+ * 選択状態。
+ * null は「まだ選んでいない」、"none" は「どのチームにも所属していない」。
+ * 送信時に "none" を null（＝ DB の team_id NULL）へ変換する。
+ */
+type Selection = number | "none" | null;
+
+const NO_TEAM_COLOR = "#94a3b8";
+
 export function EntryForm({ teams, currentVoter }: Props) {
   const router = useRouter();
   const [name, setName] = useState(currentVoter?.name ?? "");
-  const [teamId, setTeamId] = useState<number | null>(currentVoter?.team_id ?? null);
+  const [selection, setSelection] = useState<Selection>(() => {
+    if (!currentVoter) return null;
+    return currentVoter.team_id ?? "none";
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const accent = teams.find((t) => t.id === teamId)?.color ?? "#22d3ee";
-  const canSubmit = name.trim().length > 0 && teamId !== null && !pending;
+  const accent =
+    selection === "none"
+      ? NO_TEAM_COLOR
+      : (teams.find((t) => t.id === selection)?.color ?? "#22d3ee");
+  const canSubmit = name.trim().length > 0 && selection !== null && !pending;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (teamId === null) return;
+    if (selection === null) return;
     setError(null);
 
     startTransition(async () => {
-      const result = await registerVoter({ name, teamId });
+      const result = await registerVoter({
+        name,
+        teamId: selection === "none" ? null : selection,
+      });
       if (!result.ok) {
         setError(result.error);
         return;
@@ -92,12 +110,12 @@ export function EntryForm({ teams, currentVoter }: Props) {
             </p>
             <div className="grid gap-2.5">
               {teams.map((team) => {
-                const selected = team.id === teamId;
+                const selected = team.id === selection;
                 return (
                   <motion.button
                     key={team.id}
                     type="button"
-                    onClick={() => setTeamId(team.id)}
+                    onClick={() => setSelection(team.id)}
                     whileTap={{ scale: 0.985 }}
                     aria-pressed={selected}
                     className="relative flex items-center gap-3.5 overflow-hidden rounded-xl border px-4 py-3.5 text-left transition"
@@ -133,6 +151,56 @@ export function EntryForm({ teams, currentVoter }: Props) {
                   </motion.button>
                 );
               })}
+
+              {/*
+                観覧・運営・メンターなど、どのチームにも属さない投票者用。
+                この人たちは自チーム投票の制限を受けないので全5チームに投票できる。
+              */}
+              <motion.button
+                type="button"
+                onClick={() => setSelection("none")}
+                whileTap={{ scale: 0.985 }}
+                aria-pressed={selection === "none"}
+                className="relative mt-1 flex items-center gap-3.5 overflow-hidden rounded-xl border border-dashed px-4 py-3.5 text-left transition"
+                style={{
+                  borderColor:
+                    selection === "none" ? NO_TEAM_COLOR : "rgba(255,255,255,0.14)",
+                  background:
+                    selection === "none"
+                      ? `color-mix(in oklab, ${NO_TEAM_COLOR} 16%, transparent)`
+                      : "rgba(0,0,0,0.25)",
+                }}
+              >
+                <span
+                  className="size-3 shrink-0 rounded-full transition"
+                  style={{
+                    background: NO_TEAM_COLOR,
+                    boxShadow: selection === "none" ? `0 0 14px ${NO_TEAM_COLOR}` : "none",
+                  }}
+                />
+                <span className="flex-1">
+                  <span className="block text-[15px] font-medium">
+                    どのチームにも所属していない
+                  </span>
+                  <span className="mt-0.5 block text-xs text-white/45">
+                    観覧・運営・メンターの方。全チームに投票できます
+                  </span>
+                </span>
+                <AnimatePresence>
+                  {selection === "none" && (
+                    <motion.span
+                      initial={{ scale: 0, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0, opacity: 0 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 22 }}
+                      className="font-[family-name:var(--font-display)] text-xs tracking-widest"
+                      style={{ color: NO_TEAM_COLOR }}
+                    >
+                      SELECTED
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </motion.button>
             </div>
           </fieldset>
 
