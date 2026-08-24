@@ -186,6 +186,37 @@ export async function clearAllVotes(): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
+/**
+ * 1チーム分の投票だけを削除して、そのチームの投票をやり直せるようにする。
+ *
+ * 票を消したチームは締切リストからも外す。外さないと「投票が0件なのに
+ * 締切済み」の状態が生まれ、そのチームが平均0点で最下位に入ったまま
+ * 順位が確定してしまう。
+ */
+export async function clearTeamVotes(teamId: number): Promise<ActionResult> {
+  await requireAdmin();
+  const sb = getServiceClient();
+
+  const { error } = await sb.from("votes").delete().eq("team_id", teamId);
+  if (error) {
+    return { ok: false, error: `投票の削除に失敗しました: ${error.message}` };
+  }
+
+  const session = await fetchSessionState();
+  const closed = session.closed_team_ids.filter((id) => id !== teamId);
+  const revealed = session.revealed_team_ids.filter((id) => id !== teamId);
+
+  const result = await updateSession({
+    closed_team_ids: closed,
+    revealed_team_ids: revealed,
+    // 発表中のチームを消した場合は発表対象からも外す
+    revealed_team_id: session.revealed_team_id === teamId ? null : session.revealed_team_id,
+  });
+
+  if (!result.ok) return result;
+  return { ok: true, data: undefined };
+}
+
 // ---------------------------------------------------------------- 監視
 
 export type VoterProgress = {

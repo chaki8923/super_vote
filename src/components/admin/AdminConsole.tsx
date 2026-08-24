@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import {
   backToIntermission,
   clearAllVotes,
+  clearTeamVotes,
   closeVoting,
   finalizeVoting,
   getAdminOverview,
@@ -128,6 +129,21 @@ export function AdminConsole({ teams, initialSession }: Props) {
   }
 
   const pendingCloseTeams = teams.filter((t) => !closed.includes(t.id));
+
+  /** 1チーム分の投票だけ消してやり直す。件数を見せてから確認する。 */
+  function handleClearTeamVotes(team: Team) {
+    const count = overview?.perTeam.find((p) => p.teamId === team.id)?.votedCount ?? 0;
+    if (count === 0) return;
+
+    const okToClear = window.confirm(
+      `「${team.name}」への投票 ${count} 件を削除します。取り消せません。\n\n` +
+        `このチームは未締切に戻るので、受付を開き直して投票をやり直せます。\n\n` +
+        `よろしいですか？`,
+    );
+    if (!okToClear) return;
+
+    run(() => clearTeamVotes(team.id));
+  }
 
   return (
     <div className="aurora-bg min-h-dvh px-4 py-6 sm:px-6 sm:py-8">
@@ -325,7 +341,7 @@ export function AdminConsole({ teams, initialSession }: Props) {
           <div className="mt-4 flex flex-col gap-3">
             <p className="text-xs leading-relaxed text-white/45">
               「進行をリセット」は投票データを残したまま発表済みフラグだけ戻します。
-              「全投票を削除」は取り消せません。本番前のリハーサル後にのみ使ってください。
+              削除系は取り消せません。本番前のリハーサル後や、やり直しのときに使ってください。
             </p>
             <div className="flex flex-wrap gap-2">
               <ActionButton onClick={() => run(resetProgress)} disabled={pending}>
@@ -342,6 +358,40 @@ export function AdminConsole({ teams, initialSession }: Props) {
               >
                 全投票を削除
               </ActionButton>
+            </div>
+
+            {/* --- チーム単位のやり直し --- */}
+            <div className="mt-2 border-t border-white/8 pt-3">
+              <p className="text-xs font-bold text-white/60">チーム単位で投票をやり直す</p>
+              <p className="mt-1 text-xs leading-relaxed text-white/45">
+                そのチームへの投票だけを削除し、未締切に戻します。受付を開き直せば
+                最初から投票してもらえます。他のチームの投票は残ります。
+              </p>
+              <ul className="mt-2.5 flex flex-col gap-1.5">
+                {teams.map((team) => {
+                  const count =
+                    overview?.perTeam.find((p) => p.teamId === team.id)?.votedCount ?? 0;
+                  return (
+                    <li key={team.id} className="flex items-center gap-2.5">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ background: team.color }}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-xs">{team.name}</span>
+                      <span className="tabular shrink-0 text-xs text-white/40">
+                        {count} 票
+                      </span>
+                      <ActionButton
+                        tone="danger"
+                        disabled={pending || count === 0}
+                        onClick={() => handleClearTeamVotes(team)}
+                      >
+                        削除
+                      </ActionButton>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           </div>
         </details>
