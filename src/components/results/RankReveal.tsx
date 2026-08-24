@@ -1,15 +1,12 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { useEffect } from "react";
 
 type Props = {
   rank: number;
   /** チームカラー。4位以下の意匠に使う */
   teamColor: string;
   stage?: boolean;
-  /** 着弾の瞬間に呼ばれる。1位のときだけ親が紙吹雪を出す */
-  onImpact?: () => void;
 };
 
 type Medal = {
@@ -46,23 +43,15 @@ function medalFor(rank: number, teamColor: string): Medal {
 }
 
 /**
- * 順位を叩きつけるクライマックス演出。
+ * 順位を叩きつける演出。発表の口火を切るビートで、チーム名より先に出る。
  *
- * スコアのカウントアップが終わって一拍おいた後に、このコンポーネントが
- * マウントされる（呼び出し側が条件レンダリングでタイミングを作る）。
- * マウント直後から 0 秒で動き出す設計にしてあるので、delay の管理は親に閉じる。
+ * 呼び出し側が条件レンダリングでマウントのタイミングを作る。マウント直後から
+ * 0 秒で動き出す設計にしてあるので、delay の管理は親に閉じる。
  */
-export function RankReveal({ rank, teamColor, stage = false, onImpact }: Props) {
+export function RankReveal({ rank, teamColor, stage = false }: Props) {
   const medal = medalFor(rank, teamColor);
   const reduced = useReducedMotion() ?? false;
   const isChampion = rank === 1;
-
-  useEffect(() => {
-    if (!isChampion || !onImpact) return;
-    // 数字が着弾したフレームに合わせて紙吹雪を出す
-    const timer = window.setTimeout(onImpact, reduced ? 0 : 320);
-    return () => window.clearTimeout(timer);
-  }, [isChampion, onImpact, reduced]);
 
   const numeralSize = stage
     ? isChampion

@@ -70,7 +70,7 @@ export function VoteClient({ teams, voter, initialSession }: Props) {
               {status === "live" ? "LIVE" : "RECONNECTING"}
             </span>
             <Link
-              href="/"
+              href="/?edit=1"
               className="text-xs text-white/40 underline-offset-4 transition hover:text-white/75 hover:underline"
             >
               変更
