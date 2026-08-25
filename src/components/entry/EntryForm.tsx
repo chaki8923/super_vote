@@ -10,6 +10,8 @@ import type { Team, Voter } from "@/lib/types";
 type Props = {
   teams: Team[];
   currentVoter: Voter | null;
+  /** この人が既に1票でも投じているか。true なら所属チームを変えさせない。 */
+  hasVoted: boolean;
 };
 
 /**
@@ -21,7 +23,7 @@ type Selection = number | "none" | null;
 
 const NO_TEAM_COLOR = "#94a3b8";
 
-export function EntryForm({ teams, currentVoter }: Props) {
+export function EntryForm({ teams, currentVoter, hasVoted }: Props) {
   const router = useRouter();
   const [name, setName] = useState(currentVoter?.name ?? "");
   const [selection, setSelection] = useState<Selection>(() => {
@@ -36,6 +38,10 @@ export function EntryForm({ teams, currentVoter }: Props) {
       ? NO_TEAM_COLOR
       : (teams.find((t) => t.id === selection)?.color ?? "#22d3ee");
   const canSubmit = name.trim().length > 0 && selection !== null && !pending;
+
+  // 投票済みの人はチームを変えると自分の票が消え、進捗の母数もずれるので固定する。
+  // 名前だけはいつでも変更できる。サーバー側（registerVoter）でも同じ検証をしている。
+  const teamLocked = currentVoter !== null && hasVoted;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -103,13 +109,19 @@ export function EntryForm({ teams, currentVoter }: Props) {
             />
           </label>
 
-          <fieldset className="flex flex-col gap-3">
+          <fieldset className="flex flex-col gap-3" disabled={teamLocked}>
             <legend className="mb-1 text-sm font-medium text-white/80">
               所属チーム <span className="text-rose-400">*</span>
             </legend>
-            <p className="mb-1 text-xs text-white/45">
-              自分の所属チームには投票できません
-            </p>
+            {teamLocked ? (
+              <p className="mb-1 rounded-lg bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-200/90">
+                既に投票しているため、所属チームは変更できません。お名前だけ変更できます。
+              </p>
+            ) : (
+              <p className="mb-1 text-xs text-white/45">
+                自分の所属チームには投票できません
+              </p>
+            )}
             <div className="grid gap-2.5">
               {teams.map((team) => {
                 const selected = team.id === selection;
@@ -118,14 +130,15 @@ export function EntryForm({ teams, currentVoter }: Props) {
                     key={team.id}
                     type="button"
                     onClick={() => setSelection(team.id)}
-                    whileTap={{ scale: 0.985 }}
+                    whileTap={teamLocked ? undefined : { scale: 0.985 }}
                     aria-pressed={selected}
-                    className="relative flex items-center gap-3.5 overflow-hidden rounded-xl border px-4 py-3.5 text-left transition"
+                    className="relative flex items-center gap-3.5 overflow-hidden rounded-xl border px-4 py-3.5 text-left transition disabled:cursor-not-allowed"
                     style={{
                       borderColor: selected ? team.color : "rgba(255,255,255,0.09)",
                       background: selected
                         ? `color-mix(in oklab, ${team.color} 16%, transparent)`
                         : "rgba(0,0,0,0.25)",
+                      opacity: teamLocked && !selected ? 0.3 : 1,
                     }}
                   >
                     <span
@@ -161,9 +174,9 @@ export function EntryForm({ teams, currentVoter }: Props) {
               <motion.button
                 type="button"
                 onClick={() => setSelection("none")}
-                whileTap={{ scale: 0.985 }}
+                whileTap={teamLocked ? undefined : { scale: 0.985 }}
                 aria-pressed={selection === "none"}
-                className="relative mt-1 flex items-center gap-3.5 overflow-hidden rounded-xl border border-dashed px-4 py-3.5 text-left transition"
+                className="relative mt-1 flex items-center gap-3.5 overflow-hidden rounded-xl border border-dashed px-4 py-3.5 text-left transition disabled:cursor-not-allowed"
                 style={{
                   borderColor:
                     selection === "none" ? NO_TEAM_COLOR : "rgba(255,255,255,0.14)",
@@ -171,6 +184,7 @@ export function EntryForm({ teams, currentVoter }: Props) {
                     selection === "none"
                       ? `color-mix(in oklab, ${NO_TEAM_COLOR} 16%, transparent)`
                       : "rgba(0,0,0,0.25)",
+                  opacity: teamLocked && selection !== "none" ? 0.3 : 1,
                 }}
               >
                 <span

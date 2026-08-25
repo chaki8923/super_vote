@@ -20,6 +20,25 @@ export async function getCurrentVoter(): Promise<Voter | null> {
 }
 
 /**
+ * Cookie の本人が1票でも投じているか。所属チームを変更してよいかの判定に使う。
+ * 引数を取らず自分の Cookie だけを見るので、他人の投票状況は覗けない。
+ */
+export async function hasCastAnyVote(): Promise<boolean> {
+  const voterId = await getVoterId();
+  if (!voterId) return false;
+
+  const { data, error } = await getServiceClient()
+    .from("votes")
+    .select("id")
+    .eq("voter_id", voterId)
+    .limit(1);
+
+  // 確認できなかったときは「投票済み」に倒して変更させない（安全側に倒す）
+  if (error) return true;
+  return (data?.length ?? 0) > 0;
+}
+
+/**
  * 参加登録。既に Cookie を持っていれば同じ行を更新する（重複登録を防ぐ）。
  *
  * 所属チームを変更した場合、変更後の自チームに対して既に投じていた票は
@@ -64,6 +83,31 @@ export async function registerVoter(input: {
       .maybeSingle();
 
     if (existing) {
+      const teamChanged = existing.team_id !== input.teamId;
+
+      // 一度でも投票した人は所属チームを変えられない。変更を許すと
+      //   (1) 変更後の自チームへ投じていた票が黙って消える
+      //   (2) vote_progress の母数（自チーム以外の人数）が後からずれ、
+      //       締め切ったはずのチームの進捗率まで動く
+      // という形で集計が壊れるため。名前だけの変更はいつでも許可する。
+      if (teamChanged) {
+        const { data: castVotes, error: castError } = await sb
+          .from("votes")
+          .select("id")
+          .eq("voter_id", existingId)
+          .limit(1);
+
+        if (castError) {
+          return { ok: false, error: `投票状況を確認できませんでした: ${castError.message}` };
+        }
+        if (castVotes && castVotes.length > 0) {
+          return {
+            ok: false,
+            error: "既に投票しているため、所属チームは変更できません。お名前だけ変更できます。",
+          };
+        }
+      }
+
       const { data, error } = await sb
         .from("voters")
         .update({ name, team_id: input.teamId })
@@ -75,10 +119,10 @@ export async function registerVoter(input: {
         return { ok: false, error: `登録情報を更新できませんでした: ${error?.message}` };
       }
 
-      // 所属チームを変えた場合、新しい自チームへ投じていた票は
-      // 「自チームには投票できない」ルールに反するので消す。
-      // 所属なしへ変えた場合は消すべき票が無いので何もしない。
-      if (input.teamId !== null && existing.team_id !== input.teamId) {
+      // 上のガードを通っている時点でこの人の票は0件のはず。ただし別タブでの
+      // 投票と同時に走ると1票だけすり抜けられるので、「自チームには投票できない」
+      // ルールを守るための後始末として残しておく。
+      if (input.teamId !== null && teamChanged) {
         await sb.from("votes").delete().eq("voter_id", existingId).eq("team_id", input.teamId);
       }
 

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { getCurrentVoter } from "@/app/actions/voter";
+import { getCurrentVoter, hasCastAnyVote } from "@/app/actions/voter";
 import { EntryForm } from "@/components/entry/EntryForm";
 import { fetchSessionState, fetchTeams } from "@/lib/session";
 
@@ -18,10 +18,11 @@ export default async function EntryPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
-  const [{ edit }, teams, currentVoter] = await Promise.all([
+  const [{ edit }, teams, currentVoter, hasVoted] = await Promise.all([
     searchParams,
     fetchTeams(),
     getCurrentVoter(),
+    hasCastAnyVote(),
   ]);
 
   if (currentVoter && edit !== "1") {
@@ -31,5 +32,5 @@ export default async function EntryPage({
     redirect(session.phase === "reveal" ? "/results" : "/vote");
   }
 
-  return <EntryForm teams={teams} currentVoter={currentVoter} />;
+  return <EntryForm teams={teams} currentVoter={currentVoter} hasVoted={hasVoted} />;
 }
