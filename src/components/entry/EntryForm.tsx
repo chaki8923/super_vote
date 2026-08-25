@@ -51,8 +51,10 @@ export function EntryForm({ teams, currentVoter }: Props) {
         setError(result.error);
         return;
       }
+      // /vote は force-dynamic なので push だけで最新の内容が取れる。
+      // ここで refresh() を併用するとルーターのアクションキューが詰まり、
+      // 遷移しないまま「登録中...」で固まるので足さないこと。
       router.push("/vote");
-      router.refresh();
     });
   }
 
