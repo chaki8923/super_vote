@@ -1,0 +1,490 @@
+.stage {
+  --carbon: #05070a;
+  --gunmetal: #151b22;
+  --steel: #a8bbc7;
+  --ice: #64f2ff;
+  --warning: #ff7a1a;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 49%, rgba(100, 242, 255, 0.13), transparent 29%),
+    radial-gradient(circle at 50% 52%, #17212a 0, #090d12 38%, var(--carbon) 74%);
+  color: #f2f8fb;
+  font-family: var(--font-display);
+}
+
+.stage::before {
+  position: absolute;
+  z-index: 60;
+  inset: 0;
+  border: clamp(7px, 0.75vw, 14px) solid rgba(5, 7, 10, 0.92);
+  box-shadow:
+    inset 0 0 0 1px rgba(168, 187, 199, 0.2),
+    inset 0 0 55px rgba(0, 0, 0, 0.72);
+  content: "";
+  pointer-events: none;
+}
+
+.ambientGlow {
+  position: absolute;
+  z-index: 0;
+  width: min(52rem, 70vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(100, 242, 255, 0.08);
+  filter: blur(90px);
+  animation: reactorPulse 8s ease-in-out infinite;
+}
+
+.grid {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  opacity: 0.24;
+  background-image:
+    linear-gradient(rgba(168, 187, 199, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(168, 187, 199, 0.1) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at center, #000 0, transparent 76%);
+}
+
+.vignette {
+  position: absolute;
+  z-index: 50;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.52), transparent 12%, transparent 88%, rgba(0, 0, 0, 0.52)),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.44), transparent 16%, transparent 82%, rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}
+
+.telemetry {
+  position: absolute;
+  z-index: 55;
+  top: clamp(1.4rem, 3.2vw, 3rem);
+  right: clamp(1.4rem, 3.5vw, 4rem);
+  left: clamp(1.4rem, 3.5vw, 4rem);
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  color: rgba(168, 187, 199, 0.58);
+  font-size: clamp(0.46rem, 0.62vw, 0.67rem);
+  letter-spacing: 0.2em;
+}
+
+.telemetry p {
+  display: flex;
+  gap: 0.8rem;
+  margin: 0;
+}
+
+.telemetry span {
+  color: var(--ice);
+}
+
+.orbitSystem {
+  position: absolute;
+  z-index: 10;
+  inset: 8% 3%;
+}
+
+.outerRail,
+.innerRail {
+  position: absolute;
+  inset: 18% 3%;
+  border: 1px solid rgba(100, 242, 255, 0.2);
+  border-radius: 50%;
+  box-shadow:
+    0 0 24px rgba(100, 242, 255, 0.08),
+    inset 0 0 24px rgba(100, 242, 255, 0.05);
+  transform: rotate(-2deg);
+}
+
+.innerRail {
+  inset: calc(18% + 7px) calc(3% + 10px);
+  border-color: rgba(168, 187, 199, 0.08);
+}
+
+.filmFrame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--frame-width);
+  margin: 0;
+  offset-path: ellipse(46% 31% at 50% 50%);
+  offset-rotate: 0deg;
+  animation:
+    orbitMotion 48s linear infinite,
+    orbitDepth 48s linear infinite;
+  animation-delay: var(--orbit-delay);
+  will-change: offset-distance, transform, filter, opacity;
+}
+
+.filmBody {
+  position: relative;
+  padding: clamp(0.75rem, 1.15vw, 1.2rem) clamp(0.42rem, 0.65vw, 0.72rem) 0.4rem;
+  overflow: hidden;
+  border: 1px solid rgba(168, 187, 199, 0.38);
+  background:
+    linear-gradient(112deg, rgba(255, 255, 255, 0.12), transparent 24%),
+    rgba(7, 12, 16, 0.92);
+  box-shadow:
+    0 12px 45px rgba(0, 0, 0, 0.68),
+    0 0 20px rgba(100, 242, 255, 0.14),
+    inset 0 0 0 1px rgba(100, 242, 255, 0.08);
+  clip-path: polygon(3% 0, 97% 0, 100% 8%, 100% 92%, 97% 100%, 3% 100%, 0 92%, 0 8%);
+}
+
+.filmBody::before,
+.filmBody::after {
+  position: absolute;
+  right: 0.35rem;
+  left: 0.35rem;
+  height: clamp(0.34rem, 0.52vw, 0.55rem);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 5px,
+    #010203 5px 12px,
+    transparent 12px 18px
+  );
+  content: "";
+  opacity: 0.95;
+}
+
+.filmBody::before {
+  top: 0.17rem;
+}
+
+.filmBody::after {
+  bottom: 0.14rem;
+}
+
+.photoWell {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid rgba(100, 242, 255, 0.45);
+  background: #020304;
+  box-shadow:
+    0 0 0 2px #020304,
+    0 0 0 3px rgba(168, 187, 199, 0.18),
+    inset 0 0 20px rgba(0, 0, 0, 0.35);
+}
+
+.photo {
+  object-fit: cover;
+  filter: saturate(0.82) contrast(1.08) brightness(0.92);
+}
+
+.exposure {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(110deg, rgba(100, 242, 255, 0.18), transparent 25%, transparent 70%, rgba(255, 122, 26, 0.08)),
+    linear-gradient(180deg, transparent 65%, rgba(0, 0, 0, 0.3));
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.46);
+}
+
+.frameLabel {
+  display: flex;
+  min-height: 1.3rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding-top: 0.34rem;
+  color: rgba(168, 187, 199, 0.62);
+  font-size: clamp(0.38rem, 0.45vw, 0.52rem);
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+.frameLabel span:first-child {
+  color: var(--ice);
+}
+
+.logoAssembly {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  width: min(56rem, 52vw);
+  min-width: 18rem;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(1.6rem, 3vw, 3rem) clamp(1.3rem, 3.4vw, 3.6rem);
+  filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.74));
+  text-align: center;
+}
+
+.logoAssembly::before,
+.logoAssembly::after {
+  position: absolute;
+  right: 7%;
+  left: 7%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--steel) 16%, var(--ice) 50%, var(--steel) 84%, transparent);
+  box-shadow: 0 0 14px rgba(100, 242, 255, 0.6);
+  content: "";
+}
+
+.logoAssembly::before {
+  top: 14%;
+}
+
+.logoAssembly::after {
+  bottom: 10%;
+}
+
+.yearLine {
+  display: grid;
+  width: min(30rem, 72%);
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: clamp(0.7rem, 1.4vw, 1.5rem);
+}
+
+.yearLine p {
+  margin: 0;
+  color: var(--ice);
+  font-size: clamp(0.8rem, 1.4vw, 1.3rem);
+  font-weight: 700;
+  letter-spacing: 0.52em;
+  text-indent: 0.52em;
+  text-shadow: 0 0 16px rgba(100, 242, 255, 0.7);
+}
+
+.yearLine span {
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--warning));
+  clip-path: polygon(0 35%, 82% 35%, 88% 0, 100% 50%, 88% 100%, 82% 65%, 0 65%);
+  box-shadow: 0 0 9px rgba(255, 122, 26, 0.7);
+}
+
+.yearLine span:last-child {
+  transform: scaleX(-1);
+}
+
+.ibj,
+.hackathon {
+  margin: 0;
+  font-weight: 900;
+  line-height: 0.82;
+  text-transform: uppercase;
+}
+
+.ibj {
+  position: relative;
+  margin-top: clamp(1rem, 1.6vw, 1.5rem);
+  background:
+    linear-gradient(180deg, #f8fdff 0%, #a8bbc7 28%, #40505c 48%, #e4eff4 55%, #71858f 78%, #dce8ed 100%);
+  background-clip: text;
+  color: transparent;
+  font-size: clamp(5rem, 11.8vw, 12rem);
+  letter-spacing: -0.085em;
+  text-indent: -0.085em;
+  -webkit-background-clip: text;
+  -webkit-text-stroke: 1px rgba(239, 251, 255, 0.72);
+  filter: drop-shadow(0 5px 0 #26323a) drop-shadow(0 10px 0 #0b0f13) drop-shadow(0 0 22px rgba(100, 242, 255, 0.25));
+}
+
+.hackathon {
+  margin-top: clamp(0.9rem, 1.4vw, 1.35rem);
+  color: #e7f3f7;
+  font-size: clamp(1.45rem, 4.1vw, 4rem);
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  text-shadow:
+    0 3px 0 #26323a,
+    0 6px 0 #080b0e,
+    0 0 18px rgba(100, 242, 255, 0.42);
+}
+
+.logoFooter {
+  display: flex;
+  width: min(30rem, 74%);
+  align-items: center;
+  gap: clamp(0.7rem, 1.4vw, 1.4rem);
+  margin-top: clamp(1.4rem, 2.3vw, 2.4rem);
+  color: rgba(168, 187, 199, 0.62);
+  font-size: clamp(0.38rem, 0.54vw, 0.58rem);
+  letter-spacing: 0.25em;
+  white-space: nowrap;
+}
+
+.logoFooter i {
+  height: 1px;
+  flex: 1;
+  background: rgba(168, 187, 199, 0.48);
+}
+
+.cornerTopLeft,
+.cornerTopRight,
+.cornerBottomLeft,
+.cornerBottomRight {
+  position: absolute;
+  width: clamp(1.5rem, 2.5vw, 2.6rem);
+  aspect-ratio: 1;
+  border-color: var(--warning);
+  filter: drop-shadow(0 0 6px rgba(255, 122, 26, 0.7));
+}
+
+.cornerTopLeft {
+  top: 6%;
+  left: 2%;
+  border-top: 2px solid var(--warning);
+  border-left: 2px solid var(--warning);
+}
+
+.cornerTopRight {
+  top: 6%;
+  right: 2%;
+  border-top: 2px solid var(--warning);
+  border-right: 2px solid var(--warning);
+}
+
+.cornerBottomLeft {
+  bottom: 3%;
+  left: 2%;
+  border-bottom: 2px solid var(--warning);
+  border-left: 2px solid var(--warning);
+}
+
+.cornerBottomRight {
+  right: 2%;
+  bottom: 3%;
+  border-right: 2px solid var(--warning);
+  border-bottom: 2px solid var(--warning);
+}
+
+.emptyState {
+  position: absolute;
+  z-index: 25;
+  bottom: 17%;
+  margin: 0;
+  color: rgba(168, 187, 199, 0.55);
+  font-size: 0.62rem;
+  letter-spacing: 0.35em;
+}
+
+.statusLine {
+  position: absolute;
+  z-index: 55;
+  right: 0;
+  bottom: clamp(1.5rem, 3vw, 2.8rem);
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: rgba(168, 187, 199, 0.45);
+  font-size: clamp(0.42rem, 0.55vw, 0.58rem);
+  letter-spacing: 0.25em;
+}
+
+.statusLine i {
+  width: clamp(2.5rem, 6vw, 6rem);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ice), transparent);
+}
+
+@keyframes orbitMotion {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes orbitDepth {
+  0%,
+  50%,
+  100% {
+    z-index: 18;
+    opacity: 0.8;
+    filter: brightness(0.8) saturate(0.8);
+    transform: translate(-50%, -50%) scale(0.86) rotate(-1deg);
+  }
+  25% {
+    z-index: 40;
+    opacity: 1;
+    filter: brightness(1.08) saturate(1);
+    transform: translate(-50%, -50%) scale(1.08) rotate(1.5deg);
+  }
+  75% {
+    z-index: 5;
+    opacity: 0.38;
+    filter: brightness(0.48) saturate(0.55) blur(0.6px);
+    transform: translate(-50%, -50%) scale(0.66) rotate(-1.5deg);
+  }
+}
+
+@keyframes reactorPulse {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@media (max-width: 700px) {
+  .telemetry {
+    align-items: flex-start;
+  }
+
+  .telemetry p {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .telemetry p:last-child {
+    align-items: flex-end;
+  }
+
+  .orbitSystem {
+    inset: 10% -26%;
+  }
+
+  .filmFrame {
+    width: clamp(7.5rem, 32vw, 10rem);
+    offset-path: ellipse(47% 35% at 50% 50%);
+  }
+
+  .logoAssembly {
+    width: 80vw;
+    min-width: 0;
+  }
+
+  .logoAssembly::before {
+    top: 16%;
+  }
+
+  .logoFooter {
+    width: 90%;
+  }
+
+  .statusLine {
+    bottom: 1.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambientGlow,
+  .filmFrame {
+    animation: none;
+  }
+
+  .filmFrame {
+    z-index: 8;
+    opacity: 0.7;
+    filter: brightness(0.72);
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+}
