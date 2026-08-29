@@ -1,9 +1,15 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { createFinishPhotoUpload } from "@/app/admin/finish-actions";
+import {
+  createFinishPhotoUpload,
+  deleteFinishPhoto,
+  listFinishPhotos,
+  type FinishPhotoItem,
+} from "@/app/admin/finish-actions";
 import {
   FINISH_PHOTO_ACCEPT,
   FINISH_PHOTO_BUCKET,
@@ -26,9 +32,38 @@ export function FinishPhotoUploader() {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [photos, setPhotos] = useState<FinishPhotoItem[]>([]);
+  const [galleryLoading, setGalleryLoading] = useState(true);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+  const [deletingPath, setDeletingPath] = useState<string | null>(null);
 
   const pendingCount = items.filter(isReadyToUpload).length;
   const completedCount = items.filter((item) => item.status === "complete").length;
+
+  const refreshGallery = useCallback(async () => {
+    setGalleryLoading(true);
+    setGalleryError(null);
+
+    try {
+      const result = await listFinishPhotos();
+      if (!result.ok) {
+        setGalleryError(result.error);
+        return;
+      }
+      setPhotos(result.data);
+    } catch (error) {
+      setGalleryError(
+        error instanceof Error ? error.message : "写真一覧を取得できませんでした。",
+      );
+    } finally {
+      setGalleryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const firstLoad = window.setTimeout(() => void refreshGallery(), 0);
+    return () => window.clearTimeout(firstLoad);
+  }, [refreshGallery]);
 
   function addFiles(files: FileList | File[]) {
     const next = Array.from(files).map<UploadItem>((file) => {
@@ -55,6 +90,7 @@ export function FinishPhotoUploader() {
     if (targets.length === 0) return;
 
     setUploading(true);
+    let uploadedAny = false;
     try {
       const storage = getBrowserClient().storage.from(FINISH_PHOTO_BUCKET);
 
@@ -97,6 +133,7 @@ export function FinishPhotoUploader() {
           }
 
           patchItem(item.id, { status: "complete", error: undefined });
+          uploadedAny = true;
         } catch (error) {
           patchItem(item.id, {
             status: "error",
@@ -104,8 +141,33 @@ export function FinishPhotoUploader() {
           });
         }
       }
+
+      if (uploadedAny) await refreshGallery();
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleDelete(photo: FinishPhotoItem) {
+    const confirmed = window.confirm(
+      "この写真をフィナーレから完全に削除します。取り消せません。よろしいですか？",
+    );
+    if (!confirmed) return;
+
+    setDeletingPath(photo.path);
+    setGalleryError(null);
+
+    try {
+      const result = await deleteFinishPhoto(photo.path);
+      if (!result.ok) {
+        setGalleryError(result.error);
+        return;
+      }
+      setPhotos((current) => current.filter((item) => item.path !== photo.path));
+    } catch (error) {
+      setGalleryError(error instanceof Error ? error.message : "写真を削除できませんでした。");
+    } finally {
+      setDeletingPath(null);
     }
   }
 
@@ -250,6 +312,79 @@ export function FinishPhotoUploader() {
             )}
           </div>
         )}
+
+        <div className="mt-5 border-t border-white/8 pt-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-xs font-bold text-white/70">アップロード済み</h3>
+              <p className="mt-0.5 text-[10px] text-white/35">
+                {galleryLoading ? "読み込み中…" : `${photos.length}枚`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refreshGallery()}
+              disabled={galleryLoading || deletingPath !== null}
+              className="rounded-lg border border-white/10 px-3 py-1.5 text-[10px] text-white/45 transition hover:border-white/20 hover:text-white/75 disabled:opacity-35"
+            >
+              一覧を更新
+            </button>
+          </div>
+
+          {galleryError && (
+            <p className="mb-3 rounded-lg border border-rose-400/20 bg-rose-400/8 px-3 py-2 text-[11px] text-rose-300">
+              {galleryError}
+            </p>
+          )}
+
+          {galleryLoading ? (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="写真を読み込み中">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="aspect-4/3 animate-pulse rounded-lg bg-white/5"
+                />
+              ))}
+            </div>
+          ) : photos.length > 0 ? (
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {photos.map((photo, index) => {
+                const deleting = deletingPath === photo.path;
+                return (
+                  <li
+                    key={photo.path}
+                    className="group relative aspect-4/3 overflow-hidden rounded-lg border border-white/10 bg-black/35"
+                  >
+                    <Image
+                      src={photo.publicUrl}
+                      alt={`アップロード済みのフィナーレ写真 ${photos.length - index}`}
+                      fill
+                      sizes="(max-width: 640px) 30vw, 170px"
+                      className={`object-cover transition ${deleting ? "opacity-25" : "group-hover:scale-[1.03]"}`}
+                    />
+                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/90 to-transparent px-2 pb-1.5 pt-6">
+                      <span className="font-[family-name:var(--font-display)] text-[8px] tracking-widest text-white/45">
+                        FRAME {String(photos.length - index).padStart(2, "0")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(photo)}
+                        disabled={deletingPath !== null}
+                        className="rounded border border-rose-300/35 bg-black/60 px-2 py-1 text-[9px] font-bold text-rose-200 transition hover:border-rose-300/70 hover:bg-rose-400/20 disabled:opacity-40"
+                      >
+                        {deleting ? "削除中…" : "削除"}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="rounded-lg border border-dashed border-white/10 px-3 py-5 text-center text-[11px] text-white/30">
+              アップロード済みの写真はありません
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );
