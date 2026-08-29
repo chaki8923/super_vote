@@ -12,7 +12,24 @@ type OrbitStyle = CSSProperties & {
   "--frame-width": string;
 };
 
+type ConfettiStyle = CSSProperties & {
+  "--confetti-color": string;
+  "--confetti-delay": string;
+  "--confetti-drift": string;
+  "--confetti-drift-back": string;
+  "--confetti-duration": string;
+  "--confetti-height": string;
+  "--confetti-opacity": string;
+  "--confetti-rotate-end": string;
+  "--confetti-rotate-half": string;
+  "--confetti-rotate-quarter": string;
+  "--confetti-rotate-three-quarter": string;
+  "--confetti-width": string;
+  "--confetti-x": string;
+};
+
 const ORBIT_DURATION_SECONDS = 48;
+const CONFETTI_COLORS = ["#64f2ff", "#ff7a1a", "#fbbf24", "#f472b6", "#e8f6fb"];
 
 export function FinishExperience({ images }: Props) {
   const frameWidth = getFrameWidth(images.length);
@@ -21,6 +38,7 @@ export function FinishExperience({ images }: Props) {
     <main className={styles.stage}>
       <div className={styles.ambientGlow} aria-hidden="true" />
       <div className={styles.grid} aria-hidden="true" />
+      <ConfettiLayer count={30} />
       <div className={styles.vignette} aria-hidden="true" />
 
       <header className={styles.telemetry}>
@@ -92,10 +110,15 @@ export function FinishExperience({ images }: Props) {
         <p className={styles.hackathon}>HACKATHON</p>
         <div className={styles.logoFooter}>
           <i aria-hidden="true" />
-          <span>BUILD / REMEMBER / ADVANCE</span>
+          <div className={styles.celebrationCopy}>
+            <p>WELL DONE, EVERYONE!</p>
+            <span>BUILD / REMEMBER / ADVANCE</span>
+          </div>
           <i aria-hidden="true" />
         </div>
       </section>
+
+      <ConfettiLayer count={14} startIndex={30} front />
 
       {images.length === 0 && (
         <p className={styles.emptyState}>ARCHIVE STANDBY</p>
@@ -118,4 +141,53 @@ function getFrameWidth(count: number) {
   if (count <= 4) return "clamp(9rem, 18vw, 19rem)";
   if (count <= 8) return "clamp(8rem, 14vw, 15rem)";
   return "clamp(6.5rem, 10vw, 11rem)";
+}
+
+function ConfettiLayer({
+  count,
+  startIndex = 0,
+  front = false,
+}: {
+  count: number;
+  startIndex?: number;
+  front?: boolean;
+}) {
+  return (
+    <div
+      className={front ? styles.confettiFront : styles.confettiBack}
+      aria-hidden="true"
+    >
+      {Array.from({ length: count }, (_, index) => {
+        const particleIndex = startIndex + index;
+        return (
+          <i
+            className={styles.confettiPiece}
+            style={getConfettiStyle(particleIndex, front)}
+            key={particleIndex}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function getConfettiStyle(index: number, front: boolean): ConfettiStyle {
+  const rotation = 420 + ((index * 97) % 520);
+  const drift = -9 + ((index * 23) % 19);
+
+  return {
+    "--confetti-color": CONFETTI_COLORS[index % CONFETTI_COLORS.length],
+    "--confetti-delay": `${-((index * 7.3) % 24)}s`,
+    "--confetti-drift": `${drift}vw`,
+    "--confetti-drift-back": `${drift * -0.55}vw`,
+    "--confetti-duration": `${17 + ((index * 5) % 11)}s`,
+    "--confetti-height": `${10 + ((index * 7) % 13)}px`,
+    "--confetti-opacity": `${front ? 0.62 + (index % 3) * 0.08 : 0.28 + (index % 4) * 0.07}`,
+    "--confetti-rotate-end": `${rotation}deg`,
+    "--confetti-rotate-half": `${rotation * 0.5}deg`,
+    "--confetti-rotate-quarter": `${rotation * 0.25}deg`,
+    "--confetti-rotate-three-quarter": `${rotation * 0.75}deg`,
+    "--confetti-width": `${4 + ((index * 3) % 7)}px`,
+    "--confetti-x": `${2 + ((index * 37) % 97)}%`,
+  };
 }

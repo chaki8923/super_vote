@@ -62,6 +62,46 @@
   pointer-events: none;
 }
 
+.confettiBack,
+.confettiFront {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confettiBack {
+  z-index: 7;
+}
+
+.confettiFront {
+  z-index: 45;
+}
+
+.confettiPiece {
+  position: absolute;
+  top: -14vh;
+  left: var(--confetti-x);
+  width: var(--confetti-width);
+  height: var(--confetti-height);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--confetti-color);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--confetti-color) 42%, transparent);
+  opacity: var(--confetti-opacity);
+  transform-origin: center;
+  animation: confettiFall var(--confetti-duration) linear infinite;
+  animation-delay: var(--confetti-delay);
+  will-change: transform;
+}
+
+.confettiPiece:nth-child(3n) {
+  clip-path: polygon(50% 0, 100% 22%, 78% 100%, 0 76%);
+}
+
+.confettiPiece:nth-child(4n) {
+  border-radius: 50%;
+}
+
 .telemetry {
   position: absolute;
   z-index: 55;
@@ -313,14 +353,37 @@
 
 .logoFooter {
   display: flex;
-  width: min(30rem, 74%);
+  width: min(38rem, 86%);
   align-items: center;
   gap: clamp(0.7rem, 1.4vw, 1.4rem);
   margin-top: clamp(1.4rem, 2.3vw, 2.4rem);
+}
+
+.celebrationCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.34rem;
+  white-space: nowrap;
+  animation: celebrationArrival 1.15s cubic-bezier(0.18, 0.78, 0.24, 1) 0.55s both;
+}
+
+.celebrationCopy p {
+  margin: 0;
+  color: #f4fbff;
+  font-size: clamp(0.66rem, 1.15vw, 1.08rem);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  text-shadow:
+    0 0 12px rgba(100, 242, 255, 0.58),
+    0 0 24px rgba(255, 122, 26, 0.18);
+}
+
+.celebrationCopy span {
   color: rgba(168, 187, 199, 0.62);
   font-size: clamp(0.38rem, 0.54vw, 0.58rem);
   letter-spacing: 0.25em;
-  white-space: nowrap;
 }
 
 .logoFooter i {
@@ -443,6 +506,35 @@
   }
 }
 
+@keyframes confettiFall {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg) rotateY(0deg);
+  }
+  25% {
+    transform: translate3d(var(--confetti-drift), 24vh, 0) rotate(var(--confetti-rotate-quarter)) rotateY(90deg);
+  }
+  50% {
+    transform: translate3d(var(--confetti-drift-back), 57vh, 0) rotate(var(--confetti-rotate-half)) rotateY(180deg);
+  }
+  75% {
+    transform: translate3d(var(--confetti-drift), 88vh, 0) rotate(var(--confetti-rotate-three-quarter)) rotateY(270deg);
+  }
+  100% {
+    transform: translate3d(0, 122vh, 0) rotate(var(--confetti-rotate-end)) rotateY(360deg);
+  }
+}
+
+@keyframes celebrationArrival {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 700px) {
   .telemetry {
     align-items: flex-start;
@@ -476,7 +568,14 @@
   }
 
   .logoFooter {
-    width: 90%;
+    width: 100%;
+    gap: 0.6rem;
+  }
+
+  .celebrationCopy p {
+    font-size: clamp(0.58rem, 2.7vw, 0.78rem);
+    letter-spacing: 0.14em;
+    text-indent: 0.14em;
   }
 
   .statusLine {
@@ -487,6 +586,15 @@
 @media (prefers-reduced-motion: reduce) {
   .ambientGlow,
   .filmFrame {
+    animation: none;
+  }
+
+  .confettiBack,
+  .confettiFront {
+    display: none;
+  }
+
+  .celebrationCopy {
     animation: none;
   }
 
