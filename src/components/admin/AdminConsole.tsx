@@ -19,6 +19,7 @@ import {
 } from "@/app/admin/actions";
 import { useSessionState } from "@/hooks/useSessionState";
 import type { SessionState, Team } from "@/lib/types";
+import { FinishPhotoUploader } from "./FinishPhotoUploader";
 import { PresentationOrderList } from "./PresentationOrderList";
 
 type Props = {
@@ -246,6 +247,8 @@ export function AdminConsole({ teams, initialSession }: Props) {
             </div>
           )}
         </section>
+
+        <FinishPhotoUploader />
 
         {/* --- 投票受付コントロール --- */}
         <section className="glass flex flex-col gap-3 rounded-2xl p-5">

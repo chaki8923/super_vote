@@ -83,7 +83,12 @@ export function FinishExperience({ images }: Props) {
           <p>2026</p>
           <span aria-hidden="true" />
         </div>
-        <p className={styles.ibj}>IBJ</p>
+        <p className={styles.ibj} aria-label="IBJ">
+          <span aria-hidden="true">I</span>
+          <span className={styles.ibjRest} aria-hidden="true">
+            BJ
+          </span>
+        </p>
         <p className={styles.hackathon}>HACKATHON</p>
         <div className={styles.logoFooter}>
           <i aria-hidden="true" />

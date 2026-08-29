@@ -277,17 +277,26 @@
 
 .ibj {
   position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.07em;
   margin-top: clamp(1rem, 1.6vw, 1.5rem);
+  color: transparent;
+  font-size: clamp(5rem, 11.8vw, 12rem);
+  -webkit-text-stroke: 1px rgba(239, 251, 255, 0.72);
+  filter: drop-shadow(0 5px 0 #26323a) drop-shadow(0 10px 0 #0b0f13) drop-shadow(0 0 22px rgba(100, 242, 255, 0.25));
+}
+
+.ibj span {
   background:
     linear-gradient(180deg, #f8fdff 0%, #a8bbc7 28%, #40505c 48%, #e4eff4 55%, #71858f 78%, #dce8ed 100%);
   background-clip: text;
-  color: transparent;
-  font-size: clamp(5rem, 11.8vw, 12rem);
-  letter-spacing: -0.085em;
-  text-indent: -0.085em;
   -webkit-background-clip: text;
-  -webkit-text-stroke: 1px rgba(239, 251, 255, 0.72);
-  filter: drop-shadow(0 5px 0 #26323a) drop-shadow(0 10px 0 #0b0f13) drop-shadow(0 0 22px rgba(100, 242, 255, 0.25));
+}
+
+.ibjRest {
+  letter-spacing: -0.085em;
 }
 
 .hackathon {
