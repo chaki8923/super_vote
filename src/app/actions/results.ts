@@ -2,18 +2,10 @@
 
 import { fetchTeamComments } from "@/lib/comments";
 import { isRankReady } from "@/lib/rank";
+import { fetchAllResults } from "@/lib/results";
 import { fetchSessionState, fetchTeams } from "@/lib/session";
-import { getServiceClient } from "@/lib/supabase/admin";
 import { isAdmin } from "@/lib/admin-auth";
-import type { RevealPayload, TeamResult } from "@/lib/types";
-
-async function fetchAllResults(): Promise<TeamResult[]> {
-  const { data, error } = await getServiceClient().rpc("team_results");
-  if (error) {
-    throw new Error(`集計に失敗しました: ${error.message}`);
-  }
-  return (data ?? []) as TeamResult[];
-}
+import type { RevealPayload } from "@/lib/types";
 
 /**
  * 発表中チームの結果とコメントを返す。
