@@ -19,6 +19,7 @@ import {
 } from "@/app/admin/actions";
 import { useSessionState } from "@/hooks/useSessionState";
 import type { SessionState, Team } from "@/lib/types";
+import { FinishPhotoUploader } from "./FinishPhotoUploader";
 import { PresentationOrderList } from "./PresentationOrderList";
 
 type Props = {
@@ -216,6 +217,13 @@ export function AdminConsole({ teams, initialSession }: Props) {
             >
               投影用画面を開く ↗
             </Link>
+            <Link
+              href="/finish"
+              target="_blank"
+              className="rounded-lg border border-neon-cyan/25 bg-neon-cyan/8 px-4 py-2 text-xs font-bold text-neon-cyan/90 transition hover:border-neon-cyan/55 hover:bg-neon-cyan/14 hover:text-neon-cyan"
+            >
+              フィナーレ画面を開く ↗
+            </Link>
           </div>
 
           {/* 順位は全チーム締切後にしか確定しない（未投票チームが下位に入るため） */}
@@ -239,6 +247,8 @@ export function AdminConsole({ teams, initialSession }: Props) {
             </div>
           )}
         </section>
+
+        <FinishPhotoUploader />
 
         {/* --- 投票受付コントロール --- */}
         <section className="glass flex flex-col gap-3 rounded-2xl p-5">
