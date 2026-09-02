@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { ReportNav } from "@/components/nav/ReportNav";
 import { CriteriaRadar } from "@/components/results/CriteriaRadar";
 import { ScoreCounter } from "@/components/results/ScoreCounter";
 import { CRITERIA, MAX_TOTAL_SCORE } from "@/lib/criteria";
@@ -70,6 +71,8 @@ export default async function ResultGraphPage() {
             5項目の平均（各 1〜5 点）。投票者数の差をなくすため平均点で比較しています。
           </p>
         </header>
+
+        <ReportNav current="result_graph" />
 
         {!rankReady && (
           <p className="glass mt-6 rounded-2xl border-l-2 px-5 py-4 text-xs leading-relaxed text-white/70"

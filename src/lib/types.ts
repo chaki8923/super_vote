@@ -75,6 +75,9 @@ export type CommentItem = {
   name: string;
 };
 
+/** どのチーム宛てのコメントかを持たせた CommentItem。全チーム一覧用。 */
+export type TeamCommentItem = CommentItem & { team_id: number };
+
 /** チーム1件分の発表データ */
 export type RevealPayload = {
   result: TeamResult;
